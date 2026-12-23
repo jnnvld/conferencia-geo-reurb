@@ -1,0 +1,106 @@
+/* Arquivos -> texto, tudo no navegador. PDF com texto é lido direto; digitalizado e imagem passam por OCR. */
+import type { PDFPageProxy } from 'pdfjs-dist';
+import type { Worker as OcrWorker } from 'tesseract.js';
+import { inclinacao, tirarLinhas, tratar } from './imagem';
+import { juntar, type Lida, type Palavra } from './duvidas';
+type Aviso = (p: number, msg: string) => void;
+export interface Lido { text: string; ocrPages: number; confidence: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
+interface Parte { text: string; ocrPages: number; conf: number; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
+const bib = (p: string) => new URL('bib/' + p, document.baseURI).href;
+
+// Dois leitores em paralelo quando o computador aguenta; senão, um faz as duas leituras em sequência.
+const N = (navigator.hardwareConcurrency || 2) >= 4 && ((navigator as { deviceMemory?: number }).deviceMemory ?? 4) >= 4 ? 2 : 1;
+let ocrP: Promise<OcrWorker[]> | null = null, noOcr: ((i: number, m: { status: string; progress: number }) => void) | null = null;
+function ocrWorkers() {
+  return ocrP ??= import('tesseract.js').then(async m => {
+    const criar = m.createWorker ?? (m as unknown as { default: typeof m }).default.createWorker;
+    return Promise.all(Array.from({ length: N }, async (_, i) => {
+      const w = await criar('por', 1, { workerPath: bib('ocr/worker.min.js'), corePath: bib('ocr'), langPath: bib('ocr'), workerBlobURL: false, gzip: true, logger: x => noOcr?.(i, x) });
+      await w.setParameters({ preserve_interword_spaces: '1' }); return w;
+    }));
+  }).catch(e => { ocrP = null; throw new Error('Não foi possível iniciar o OCR: ' + (e?.message || e)); });
+}
+const tela = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); return { c, x }; };
+function endireitar(c: HTMLCanvasElement): HTMLCanvasElement {
+  const k = Math.min(1, 1100 / c.width), p = tela(Math.round(c.width * k), Math.round(c.height * k)); p.x.imageSmoothingQuality = 'high'; p.x.drawImage(c, 0, 0, p.c.width, p.c.height);
+  const { limpa } = tratar(p.x.getImageData(0, 0, p.c.width, p.c.height).data, p.c.width, p.c.height), a = inclinacao(limpa, p.c.width, p.c.height); if (!a) return c;
+  const r = a * Math.PI / 180, s = Math.abs(Math.sin(r)), q = Math.cos(r), o = tela(Math.round(c.width * q + c.height * s), Math.round(c.height * q + c.width * s)); o.x.imageSmoothingQuality = 'high';
+  o.x.translate(o.c.width / 2, o.c.height / 2); o.x.rotate(-r); o.x.drawImage(c, -c.width / 2, -c.height / 2); return o.c;
+}
+function cinza(g: Uint8Array, w: number, h: number) { const t = tela(w, h), im = t.x.createImageData(w, h); for (let i = 0; i < g.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g[i]; im.data[i * 4 + 3] = 255; } t.x.putImageData(im, 0, 0); return t.c; }
+async function ocr(original: HTMLCanvasElement, aviso: (p: number, carregando: boolean) => void): Promise<Parte> {
+  aviso(0, true); const ws = await ocrWorkers(), c = endireitar(original), w = c.width, h = c.height;
+  const { limpa, simples } = tratar(c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data, w, h); tirarLinhas(limpa, w, h);
+  const prog = [0, 0]; let vez = 0; noOcr = (i, m) => { if (m.status === 'recognizing text') { prog[N === 2 ? i : vez] = m.progress; aviso((prog[0] + prog[1]) / 2, false); } };
+  const ler = async (k: OcrWorker, g: Uint8Array): Promise<Lida[]> => { const r = await k.recognize(cinza(g, w, h), {}, { text: false, blocks: true }); let n = 0; return (r.data.blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => { n++; return l.words.filter(x => x.text.trim()).map((x): Lida => ({ t: x.text.trim(), conf: x.confidence, linha: n, box: [x.bbox.x0, x.bbox.y0, x.bbox.x1, x.bbox.y1] })); }))); };
+  try {
+    let A: Lida[], B: Lida[]; if (N === 2) [A, B] = await Promise.all([ler(ws[0], limpa), ler(ws[1], simples)]); else { A = await ler(ws[0], limpa); vez = 1; B = await ler(ws[0], simples); }
+    const r = juntar(A, B), im = await new Promise<Blob>((ok, er) => c.toBlob(b => (b ? ok(b) : er(new Error('Não foi possível guardar a imagem da página.'))), 'image/jpeg', 0.8));
+    return { text: r.text, ocrPages: 1, conf: r.conf, palavras: r.palavras, imagens: [im], soltas: r.soltas };
+  } finally { noOcr = null; }
+}
+/** Junta páginas ou arquivos, levando as posições das palavras para o texto completo. */
+function somar(l: Parte[]): Parte {
+  const o: Parte = { text: '', ocrPages: 0, conf: 0, palavras: [], imagens: [], soltas: [] };
+  l.forEach((q, i) => { if (i) o.text += '\n'; const d = o.text.length, p = o.imagens.length; q.palavras.forEach(w => o.palavras.push({ ...w, a: w.a + d, b: w.b + d, p: w.p + p })); o.text += q.text; o.ocrPages += q.ocrPages; o.conf += q.conf; o.imagens.push(...q.imagens); o.soltas.push(...q.soltas); });
+  return o;
+}
+const soTexto = (text: string): Parte => ({ text, ocrPages: 0, conf: 0, palavras: [], imagens: [], soltas: [] });
+export function paginas(s: string, total: number): number[] {
+  if (!s.trim()) return Array.from({ length: total }, (_, i) => i + 1);
+  const out = new Set<number>();
+  s.split(/[,;]/).forEach(p => { const m = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(p); if (!m) throw new Error('Páginas inválidas. Use, por exemplo, 2-4, 7.'); for (let i = +m[1]; i <= Math.min(total, +(m[2] || m[1])); i++) if (i > 0) out.add(i); });
+  if (!out.size) throw new Error('O PDF tem ' + total + ' página(s); nenhuma está no intervalo informado.');
+  return [...out].sort((a, b) => a - b);
+}
+async function textoDaPagina(page: PDFPageProxy) {
+  const c = await page.getTextContent(); let s = '', y: number | null = null, fim: number | null = null;
+  c.items.forEach(i => {
+    if (!('str' in i)) return; const ny = i.transform[5], h = Math.abs(i.transform[3]) || 10;
+    if (y != null && Math.abs(ny - y) > h * 0.5) { if (!s.endsWith('\n')) s += '\n'; } else if (fim != null && i.transform[4] - fim > h * 0.15 && !/\s$/.test(s)) s += ' ';
+    s += i.str; if (i.str.trim()) { y = ny; fim = i.transform[4] + i.width; }
+  });
+  return s;
+}
+async function lerPdf(file: File, o: { pages: string; forceOcr: boolean }, aviso: Aviso): Promise<Parte> {
+  const [lib, trab] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.min.mjs'),import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
+  lib.GlobalWorkerOptions.workerSrc = trab.default;
+  const tarefa = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: bib('pdf/cmaps/'), cMapPacked: true, standardFontDataUrl: bib('pdf/standard_fonts/'), wasmUrl: bib('pdf/wasm/'), iccUrl: bib('pdf/iccs/') });
+  try {
+    const pdf = await tarefa.promise.catch(e => { throw new Error(e?.name === 'PasswordException' ? 'O PDF tem senha. Remova a senha e tente de novo.' : 'Não foi possível abrir o PDF: ' + (e?.message || e)); });
+    const lista = paginas(o.pages, pdf.numPages), out: Parte[] = [];
+    for (let k = 0; k < lista.length; k++) {
+      const page = await pdf.getPage(lista[k]), msg = 'Página ' + lista[k] + ' de ' + pdf.numPages; aviso(k / lista.length, msg);
+      const s = o.forceOcr ? '' : await textoDaPagina(page);
+      if ((s.match(/[A-Za-zÀ-ú0-9]/g) || []).length < 80) {
+        const b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(4, 2500 / Math.min(b.width, b.height)) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+        await page.render({ canvas: c, viewport: vp }).promise;
+        out.push(await ocr(c, (p, carr) => aviso((k + p) / lista.length, carr ? 'Carregando o OCR' : msg + ', lendo a imagem duas vezes')));
+      } else out.push(soTexto(s));
+    }
+    return somar(out);
+  } finally { await tarefa.destroy(); }
+}
+async function lerImagem(file: File, aviso: Aviso): Promise<Parte> {
+  const bmp = await createImageBitmap(file).catch(() => { throw new Error('O navegador não abre a imagem ' + file.name + '. Converta para PNG, JPG ou PDF.'); });
+  const k = Math.min(3, Math.max(1, 2200 / Math.min(bmp.width, bmp.height)), 9000 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
+  return ocr(c, (p, carr) => aviso(p, carr ? 'Carregando o OCR' : 'Lendo ' + file.name + ' duas vezes'));
+}
+let fila: Promise<unknown> = Promise.resolve();
+/** Uma leitura por vez: o OCR usa muita memória. */
+export function lerArquivos(files: File[], o: { pages: string; forceOcr: boolean }, aviso: Aviso): Promise<Lido> {
+  const p = fila.then(async () => {
+    const out: Parte[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], rep: Aviso = (q, m) => aviso((i + q) / files.length, m); let r: Parte;
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') r = await lerPdf(f, o, rep);
+      else if (/\.(txt|csv)$/i.test(f.name) || f.type.startsWith('text/')) { const b = await f.arrayBuffer(); let s: string; try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { s = new TextDecoder('windows-1252').decode(b); } r = soTexto(s); }
+      else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name)) r = await lerImagem(f, rep);
+      else throw new Error('Formato não aceito: ' + f.name + '. Use PDF, PNG, JPG, WEBP, BMP, TXT ou CSV.');
+      out.push(r);
+    }
+    const s = somar(out); return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };
+  });
+  fila = p.catch(() => {}); return p;
+}

@@ -1,0 +1,526 @@
+
+
+Table of Contents
+
+     1.Introduction                                       3
+     2.Elementary Grid Shift File Description             4
+     
+     Subroutine GRIDINT                                   18
+     
+     Appendix B:   Version 2 Grid_Shift_File              25
+
+
+
+1.Introduction
+
+  This document provides complete specifications for the hybrid
+  grid shift file structure used in Version 2 of the National
+  Transformation, and the procedures used to access and apply
+  the data it contains. 
+
+  This documentation is intended for third-party developers who
+  are licensed to incorporate the NTv2 as a feature of their
+  products, or for end users who integrate the NTv2 into their
+  own systems or perform other custom modifications for in-house
+  use.
+
+  A descriptive overview of the file structures and how they are
+  used is given in Sections 2, 3, 4, and 5. Section 2 describes
+  the elementary grid shift file.  Section 4 gives a
+  description of the three essential processes to access the
+  grid shift files, and Section 5 suggests various strategies
+  for implementation into the developer's environment. Detailed
+  descriptions of the three processes are given next. Finally,
+  Appendice B contain detailed specifications of the
+  record structures for Version 2.
+
+
+2.Elementary Grid Shift File Description
+
+  The National Transformation Version 2 was based on a grid
+  shift file that is strictly regular in structure. It must
+  cover a rectangular area bounded by unique values for each of
+  the following: lower latitude, upper latitude, lower
+  longitude, and upper longitude. The grid intervals are
+  specified separately for latitude and longitude, and are fixed
+  at these values throughout the file. Indexing of grid
+  intersection points begins at the lower right-hand, or south-
+  east, corner of the grid rectangle (Figure 1).
+
+
+            Figure 1:  Grid Limits and Point Indexing
+            -----------------------------------------
+     
+     
+                      Longitude
+                      Interval
+                        dLon
+                      #-------#
+                                                     Upper
+              +-------+-------+-------+-------+  -- Latitude
+           m*n|       |       |       |       |      Limit
+              |       |       |       |       |        N
+              |       |       |       |       |
+              +-------+-------+-------+-------+
+              |       |       |       |       |
+              |       |       |       |       |
+              |       |       |       |       |
+              +-------+-------+-------+-------+  #
+            3n|    ...|   2n+3|   2n+2|   2n+1|  |  Latitude
+              |       |       |       |       |  |  Interval
+              |       |       |       |       |  |    dLat
+              +-------+-------+-------+-------+  #
+            2n|    ...|    n+3|    n+2|    n+1|
+              |       |       |       |       |
+              |       |       |       |       |      Lower
+              +-------+-------+-------+-------+  -- Latitude
+             n     ...       3       2       1       Limit
+                                                       S
+              |                               |
+            Upper                           Lower
+          Longitude                       Longitude
+            Limit                           Limit
+              W                               E
+     
+     
+        n = number of columns          m = number of rows
+     
+     
+                     W - E                          N - S
+        n = integer( ----- ) + 1       m = integer( ----- ) + 1
+                      dLon                           dLat
+     
+
+  This type of structure allows the direct computation of the
+  record indices for the four corners of the cell containing a
+  point to be processed (Figure 2). Since no search algorithms
+  are required, speed of retrieval is independent of file size.
+  It also permits the reduction of file size by creating a
+  subset covering a smaller rectangular area within the
+  original, suiting users with a more regional interest.
+
+
+             Figure 2:  Grid Cell Direct Indexing
+             ------------------------------------
+     
+     
+                             jth
+                           column
+                              |
+     
+              +-------+-------+-------+-------+
+              |       |       |       |       |
+              |       |       |       |       |
+              |       |       |       |       |
+              +-------o-------o-------+-------+
+              |      D|      C|       |       |
+              |       |   o   |       |       |
+              |       |  P    |       |       |
+              +-------o-------o-------+-------+  -- ith row
+              |      B|      A|       |       |
+              |       |       |       |       |
+              |       |       |       |       |
+              +-------+-------+-------+-------+
+              |       |       |       |       |
+              |       |       |       |       |
+              |       |       |       |       |
+              +-------+-------+-------+-------+
+     
+     
+     
+     
+                      Lat(P) - S
+         i = integer( ---------- ) + 1         A = n(i-1) + j
+                         dLat
+                                               B = A + 1
+     
+                      Lon(P) - E               C = A + n
+         j = integer( ---------- ) + 1
+                         dLon                  D = C + 1
+     
+     
+
+  The size of the file, as determined by the area it covers and
+  the density of the grid, does not affect the software used to
+  access and apply the data. All of the information required to
+  describe the data is contained in a block of header records at
+  the beginning of the file.
+
+  The header records are followed by the grid shift records
+  which contain the predicted shifts at each point in the grid.
+  The last record is a flag to indicate the end of file.
+  
+
+  This elementary grid shift file is also used as the
+  fundamental building block for Version 2. The major difference
+  is that while the Version 1 grid shift records have two double
+  precision variables for the latitude and longitude shifts, the
+  Version 2 grid shift records contain four single precision
+  values for the two shifts and their estimated accuracies.
+     
+     Subroutine GRIDINT
+     
+     Grid_Shift_Interpolation
+     
+     
+     1.Retrieve Grid Shifts
+     
+     
+     If a specific grid point is to be retrieved, then the
+     Record_Index of that point is computed by the following
+     sequence (see Figures 1 & 2 in Section 2: Elementary Grid
+     Shift File Description):
+     
+                         Point_Latitude  -  Lower_Latitude
+       Row_Index       = ---------------------------------   + 1
+                         Latitude_Grid_Interval
+     
+     
+                         Point_Longitude  -  Lower_Longitude
+       Column_Index    = -----------------------------------  + 1
+                         Longitude_Grid_Interval
+     
+     
+                             Upper_Longitude  -  Lower_Longitude
+       Grid_Points_Per_Row = -----------------------------------  + 1
+                             Longitude_Grid_Interval
+     
+     
+       Record_Index  =  (  Row_Index   -   1  )  *  Grid_Points_Per_Row
+                     +   Column_Index
+                     +   Sub_File_Offset
+     
+     
+     All division operations are truncated to integers. Thus, if
+     the point coordinates are not exactly identical to
+     coordinates of a grid point, the Record_Index will
+     correspond to the lower right-hand corner of the grid cell
+     which contains the point.
+     
+     This means that if a point is on the lower limit of the
+     cell, it is considered as in the cell, but if it is on the
+     upper limit, it is considered as being in the next adjoining
+     cell.
+     
+     
+     If the four grid points of the corners of the cell are to be
+     retrieved, then the same sequence as above is used to first
+     determine the Record_Index_LR. The Record_Indexes for each
+     of the other three corners are determined as:
+     
+       Record_Index_LL    =   Record_Index_LR  +  1
+     
+       Record_Index_UR    =   Record_Index_LR  +  Grid_Points_Per_Row
+     
+       Record_Index_UL    =   Record_Index_UR  +  1
+     
+     
+     If the coordinates of the point are exactly on either of the
+     upper limits of latitude or longitude, as indicated by the
+     limit flag returned by subroutine FGRID, then the cell is
+     actually outside the area covered by the
+     Grid_Shift_Sub_File. To address this situation, the grid is
+     virtually extended by one cell beyond the upper limit. Grid
+     shift values are assigned to the corners of the cell,
+     according to the limit flag, as follows:
+     
+     [1]  point is within the limits - shift values for all four
+     corners of the cell are used, no virtual cell is required
+     
+     [2]  point is on the upper latitude limit - shift values for
+     the two available cell corners are used for both the lower
+     and upper latitude corners of the virtual cell
+     
+     [3]  point is on the upper longitude limit - shift values
+     for the two available cell corners are used for both the
+     lower and upper longitude corners of the virtual cell
+     
+     [4]  point is on both upper latitude and upper longitude
+     limits - shift values for the single available cell corner
+     are used for all four corners of the virtual cell
+     
+
+     
+     Case 1: (point is within limits)
+     ~~~~~~
+                 d        c              d        c
+                  +------+                +------+
+                  |      |                |      |
+                  |  P o |   no change    |  P o |
+                  |      |                |      |
+                  +------+                +------+
+                 b        a              b        a
+     
+     
+     
+     Case 2: (point is on upper latitude limit)
+     ~~~~~~
+                                         b        a
+                                          +......+
+                     P                    :      :
+                  +---o--+    becomes     :      :
+                 b        a               :  P   :
+                                          +---o--+
+                                         b        a
+     
+     
+     
+     Case 3: (point is on upper longitude limit)
+     ~~~~~~
+                      c                  c        c
+                     +                    +......+
+                     |                    :      |
+                   P o        becomes     :    P o
+                     |                    :      |
+                     +                    +......+
+                      a                  a        a
+     
+     
+     
+     Case 4: (point is on both upper latitude and longitude
+     limits)
+     ~~~~~~
+                                         a        a
+                                          +......+
+                   P                      :      :
+                     o        becomes     :      :
+                      a                   :    P :
+                                          +......o
+                                         a        a
+     
+     
+     
+     
+     2.Interpolate Grid Shifts
+     
+     
+     The grid_shifts for the four corners of the cell containing
+     the coordinates to be processed are interpolated using the
+     bilinear interpolation technique.
+     
+     
+             d              c         d     f        c
+              +------------+           +----+-------+
+              |            |           |    |       |
+              |            |           |    |p      |
+              |            |         h +----o-------+ g
+              |            |           |  { |       |
+              |            |           |  x |~~~y~~~|
+              |            |           |  { |       |
+              +------------+           +----+-------+
+             b              a         b     e        a
+     
+     
+     Consider the unit square with shift values (a,b,c,d) at the
+     corners, as illustrated above. That is to say, the shifts
+     are:  a at (0,0), b at (1,0), c at (0,1), and d at (1,1).
+     The objective is to determine the shift p at (x,y), where
+     0<x<1, and 0<y<1.
+     
+     
+     To arrive at this unit square from the coordinate reference
+     system of the grid, normalize as follows:
+     
+           latitude(p)  -  latitude(a)
+       x = ---------------------------
+               latitude_interval
+     
+     
+           longitude(p)  -  longitude(a)
+       y = -----------------------------
+               longitude_interval
+     
+     
+     where
+     
+       latitude(a)   = ( row_index  - 1 )  *  latitude_interval
+     
+       longitude(a)  = ( column_index  -  1 )  *  longitude_interval
+     
+     
+     and thus
+     
+             latitude(p)
+       x = -----------------  -  ( row_index  -  1 )
+           latitude_interval
+     
+             longitude(p)
+       y = ------------------  -  ( column_index  -  1 )  .
+           longitude_interval
+     
+     
+     
+     Next, determine the shift e at (0,y) by linear interpolation
+     between a and b,
+     and the shift f at (1,y) by linear interpolation between c
+     and d.
+     
+       e = a + ( b - a ) y
+     
+       f = c + ( d - c ) y
+     
+     Similarly, determine the shift p at (x,y) by linear
+     interpolation between e and f.
+     
+       p = e + ( f - e ) x
+     
+     By substituting the expressions for e and f into the
+     expression for p, we get
+     
+       p = ( a + (b - a) y ) + ( ( c + (d - c) y ) - ( a + (b - a) y ) ) x
+     
+         = a + ( c - a ) x + ( b - a ) y + ( a - b - c + d ) xy
+     
+     
+     The result would be identical if the first interpolations
+     were computed for the shifts g at (x,0), and h at (x,1), and
+     then the shift p at (x,y) interpolated between them.
+
+
+                           Appendix B
+                                
+                                
+                    Version 2 Grid_Shift_File
+
+
+  The Version 2 Grid_Shift_File consists of an
+  Overview_Header_Block, and one Grid_Shift_Files.
+  An End_of_File_Record follows the last Grid_Shift_Sub_File.
+
+  The Grid_Shift_File is a FORTRAN 77 unformatted, direct-access
+  file type, with a fixed record length of 16 bytes. Each
+  Header_Block_Record and the End_of_File_Record contain two
+  data elements, while each Grid_Shift_Record contains four data
+  elements.
+
+  For each Header_Block_Record, the first data element is a
+  Header_Element_Name which describes the data in the second
+  data element.
+
+  There is a Grid_Shift_Record for each point in the grid of
+  each sub-file. The first two data elements are the shifts in
+  the two directions (dimensions) of the grid. The next two data
+  elements are the accuracies of the two shifts. The number of
+  Grid_Shift_Records is given by the calculation:
+
+                               Upper_Longitude  -  Lower_Longitude
+       Grid_Points_Per_Row  =  -----------------------------------  + 1
+                                    Longitude_Grid_Interval
+     
+     
+                                 Upper_Latitude  -  Lower_Latitude
+       Grid_Points_Per_Column  = ---------------------------------  + 1
+                                    Latitude_Grid_Interval
+     
+     
+       Number_of_Grid_Shift_Records    =   Grid_Points_Per_Row
+                                         * Grid_Points_Per_Column
+     
+
+  After the last sub-file is an End_of_File_Record. This is used
+  to ensure that no attempt is made to read beyond the end of
+  data.
+
+  The following table specifies the contents of the Version 2
+  Grid_Shift_File.
+     
+     
+  Record #     First Data Element  Second Data Element
+  --------     ------------------  -------------------
+     
+Overview Header Records
+     
+     1         'NUM_OREC'          Number_of_Overview_Header_Records
+               Character*8         Integer*4
+     
+     2         'NUM_SREC'          Number_of_Sub_File_Header_Records
+               Character*8         Integer*4
+     
+     3         'NUM_FILE'          Number_of_Grid_Shift_Sub_Files
+               Character*8         Integer*4
+     
+     4         'GS_TYPE'           Grid_Shift_Data_Type
+               Character*8         Character*8
+     
+     5         'VERSION'           Version_ID_of_Distortion_Model
+               Character*8         Character*8
+     
+     6         'SYSTEM_F'          Reference_System_From
+               Character*8         Character*8
+     
+     7         'SYSTEM_T'          Reference_System_To
+               Character*8         Character*8
+     
+     8         'MAJOR_F'           Semi_Major_Axis_From
+               Character*8         Real*8
+     
+     9         'MINOR_F'           Semi_Minor_Axis_From
+               Character*8         Real*8
+     
+     10        'MAJOR_T'           Semi_Major_Axis_To
+               Character*8         Real*8
+     
+     11        'MINOR_T'           Semi_Minor_Axis_To
+               Character*8         Real*8
+     
+     
+
+  Record #     First Data Element  Second Data Element
+  --------     ------------------  -------------------
+     
+Sub-File Header Records
+     
+     1         'SUB_NAME'          Sub_File_Name
+               Character*8         Character*8
+     
+     2         'PARENT'            Parent_File_Name
+               Character*8         Character*8
+     
+     3         'CREATED'           Creation_Date
+               Character*8         Character*8
+     
+     4         'UPDATED'           Last_Revision_Date
+               Character*8         Character*8
+     
+     5         'S_LAT'             Lower_Latitude_Limit
+               Character*8         Real*8
+     
+     6         'N_LAT'             Upper_Latitude_Limit
+               Character*8         Real*8
+     
+     7         'E_LONG'            Lower_Longitude_Limit
+               Character*8         Real*8
+     
+     8         'W_LONG'            Upper_Longitude_Limit
+               Character*8         Real*8
+     
+     9         'LAT_INC'           Latitude_Grid_Interval
+               Character*8         Real*8
+     
+     10        'LONG_INC'          Longitude_Grid_Interval
+               Character*8         Real*8
+     
+     11        'GS_COUNT'          Number_of_Grid_Shift_Records
+               Character*8         Integer*4
+     
+Exemplo CA7072.GSB
+S_LAT    -119400.000000  (-33,166667) Lower_Latitude_Limit
+N_LAT      -1800.000000  (-0,50000)   Upper_Latitude_Limit
+E_LONG    120600.000000  (33.5)       Lower_Longitude_Limit
+W_LONG    210000.000000  (58.33333)   Upper_Longitude_Limit
+LAT_INC      600.000000  (10')        Latitude_Grid_Interval
+LONG_INC     600.000000  (10')        Longitude_Grid_Interval
+     
+Grid Shift Records
+     
+     12 ... n+11                   ( NOTE:  4 elements per record )
+     
+     Latitude_Shift   Longitude_Shift   Latitude_Accuracy   Longitude_Accuracy
+     Real*4           Real*4            Real*4              Real*4
+     (SEGUNDOS)       (SEGUNDOS)        (METROS)            (METROS)  
+     
+     
+End of File Record
+     
+     n+12      'END'               End_of_File
+               Character*8         Real*8
