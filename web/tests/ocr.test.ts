@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { Sample } from '../src/motor/amostra.js';
 import { inclinacao, tirarLinhas, tratar } from '../src/lib/imagem';
 import { deslocar, juntar, type Lida } from '../src/lib/duvidas';
-import { abertas, conferi, editar, ler, novoDoc, poligono } from '../src/lib/documento';
+import { abertas, conferi, duvidas, editar, ler, novoDoc, poligono } from '../src/lib/documento';
 
 const lidas = (t: string): Lida[] => t.split('\n').flatMap((l, n) => { let x = 0; return l.split(/\s+/).filter(Boolean).map((w): Lida => { const a = x; x += w.length * 10 + 10; return { t: w, conf: 95, linha: n, box: [a, n * 40, a + w.length * 10, n * 40 + 30] }; }); });
 
@@ -37,6 +37,19 @@ test('Número com caractere estranho no meio sempre gera alerta, no OCR e no tex
   const t = Sample.memorial(Sample.LOTE, Sample.CRS24, 3).replace('8.614.702,250', '8.614.702,2)0'), r = juntar(lidas(t), lidas(t)), d = novoDoc({ texto: r.text, ocr: { paginas: 1, conf: 95, palavras: r.palavras, imagens: [], soltas: [] } }); ler(d);
   expect(abertas(d).map(x => x.v.name + ' ' + x.q.campo)).toEqual(['V1 n']); expect(d.leitura!.notes.join()).toMatch(/caractere estranho/);
   const c = novoDoc({ texto: Sample.memorial(Sample.LOTE, Sample.CRS24, 3) }); ler(c); expect(c.leitura!.notes.join()).not.toMatch(/estranho/);
+});
+test('Número partido em dois pelo OCR trava a revisão até o usuário digitar o valor', () => {
+  const m = Sample.memorial(Sample.LOTE, Sample.CRS24, 3), t = m.replace('8.614.727,400', '8.614.727 ,400'), r = juntar(lidas(t), lidas(t)), d = novoDoc({ texto: r.text, ocr: { paginas: 1, conf: 95, palavras: r.palavras, imagens: [], soltas: [] } }); ler(d);
+  expect(abertas(d).map(x => x.v.name + ' ' + x.q.campo + ' ' + x.q.w.t.replace(/[;.]+$/, ''))).toEqual(['V2 n 8.614.727', 'V2 n ,400m']); expect(d.leitura!.notes.join()).toContain('8.614.727 ,400');
+  expect(editar(d, 'Ana', poligono(d)!.vertices[2], 'n', '8.614.727,400')).toBeNull(); expect(abertas(d)).toEqual([]);
+  const c = novoDoc({ texto: m }); ler(c); expect(c.leitura!.notes.join()).not.toMatch(/partido/);
+});
+test('Número quase ilegível trava a revisão; confiança média só alerta; alta não gera nada', () => {
+  const t = Sample.memorial(Sample.LOTE, Sample.CRS24, 3), com = (conf: number) => {
+    const l = lidas(t).map(w => (w.t.startsWith('576.062,500') ? { ...w, conf } : w)), r = juntar(l, l), d = novoDoc({ texto: r.text, ocr: { paginas: 1, conf: 95, palavras: r.palavras, imagens: [], soltas: [] } }); ler(d);
+    return poligono(d)!.vertices.flatMap(v => duvidas(d, v).map(q => v.name + ' ' + q.campo + ' ' + q.diverge));
+  };
+  expect(com(5)).toEqual(['V1 e true']); expect(com(60)).toEqual(['V1 e false']); expect(com(90)).toEqual([]);
 });
 test('Palavra igual não vira dúvida por causa da vizinha', () => {
   const a = lidas('N 8.614.727, 400me'), b: Lida[] = [a[0], { ...a[1], box: [20, 0, 160, 30] }, { ...a[2], t: '4O0m' }]; expect(juntar(a, b).palavras.map(p => p.alt ?? '')).toEqual(['', '', '4O0m']);
