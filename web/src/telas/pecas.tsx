@@ -1,12 +1,32 @@
 /* Peças usadas pelas três telas. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import { Geo } from '../motor/geo.js';
 import type { Crs } from '../motor/tipos';
 
 export interface Msg { t: string; ruim?: boolean }
-export const Status = ({ m }: { m: Msg }) => <div className={'status' + (m.ruim ? ' error' : '')} role="status" aria-live="polite">{m.t}</div>;
+/** Com "aviso", a mensagem acompanha a rolagem por alguns segundos e depois fica parada no lugar dela. */
+export function Status({ m, aviso }: { m: Msg; aviso?: boolean }) {
+  const [quieto, setQuieto] = useState(false);
+  useEffect(() => { setQuieto(false); if (!aviso || !m.t) return; const t = setTimeout(() => setQuieto(true), 7000); return () => clearTimeout(t); }, [m, aviso]);
+  return <div className={'status' + (aviso ? ' aviso' : '') + (quieto ? ' quieto' : '') + (m.ruim ? ' error' : '')} role="status" aria-live="polite">{m.t}</div>;
+}
 export const Marca = ({ v, set, children, disabled }: { v: boolean; set: (v: boolean) => void; children: ReactNode; disabled?: boolean }) =>
   <label className="check"><input type="checkbox" checked={v} disabled={disabled} onChange={e => set(e.target.checked)} /> {children}</label>;
+
+const DES = { baixar: 'M12 4v11M7 10.5l5 5 5-5M5 20h14', certo: 'M5 12.5l4.5 4.5L19 7.5', enviar: 'M12 16V5M7.5 9L12 4.5 16.5 9M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3', sol: 'M12 8a4 4 0 100 8 4 4 0 000-8M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4', lua: 'M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z' };
+export const Icone = ({ d, className = '' }: { d: keyof typeof DES; className?: string }) => <svg className={'ico ' + className} viewBox="0 0 24 24" aria-hidden="true"><path d={DES[d]} /></svg>;
+/** Botão de baixar: a seta vira um visto quando o arquivo sai. "fn" devolve se deu certo. */
+export function Baixar({ fn, primary, disabled, children }: { fn: () => boolean | Promise<boolean>; primary?: boolean; disabled?: boolean; children: ReactNode }) {
+  const [ok, setOk] = useState(0);
+  useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(0), 2000); return () => clearTimeout(t); }, [ok]);
+  return <button className={'baixar' + (primary ? ' primary' : '')} disabled={disabled} onClick={async () => { if (await fn()) setOk(n => n + 1); }}>{ok ? <Icone key={ok} d="certo" className="certo" /> : <Icone d="baixar" className="seta" />}{children}</button>;
+}
+/** Uma falha inesperada em uma tela não apaga o site inteiro. */
+export class Protecao extends Component<{ children: ReactNode }, { e: string }> {
+  state = { e: '' };
+  static getDerivedStateFromError(e: unknown) { return { e: e instanceof Error ? e.message : String(e) }; }
+  render() { return this.state.e ? <div className="falhou" role="alert"><h2>Esta tela parou por um erro</h2><p>As outras abas continuam funcionando. Tente mostrar a tela de novo; se o erro voltar, recarregue a página e envie o documento outra vez.</p><p className="hint">Detalhe: {this.state.e}</p><button className="primary" onClick={() => this.setState({ e: '' })}>Mostrar de novo</button></div> : this.props.children; }
+}
 
 /** Campo de texto que só vale ao sair dele ou teclar Enter. "gravar" devolve false para valor recusado. */
 export function Entrada({ valor, gravar, className = '', ...p }: { valor: string; gravar: (s: string) => boolean | void; className?: string; title?: string; placeholder?: string; size?: number; disabled?: boolean; inputMode?: 'decimal' | 'numeric'; autoComplete?: string; onFocus?: () => void; 'aria-label'?: string }) {
@@ -20,7 +40,7 @@ export function Soltar({ titulo, ajuda, aceita, varios, receber }: { titulo: str
   return <label className={'drop' + (sobre ? ' over' : '')} onDragEnter={e => { e.preventDefault(); setSobre(true); }} onDragOver={e => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)}
     onDrop={e => { e.preventDefault(); setSobre(false); const f = [...e.dataTransfer.files]; if (f.length) receber(f); }}>
     <input type="file" multiple={varios} accept={aceita} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) receber(f); }} />
-    <strong>{titulo}</strong><span>{ajuda}</span>
+    <Icone d="enviar" /><span><strong>{titulo}</strong><span>{ajuda}</span></span>
   </label>;
 }
 export const DOCS = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt,.csv';

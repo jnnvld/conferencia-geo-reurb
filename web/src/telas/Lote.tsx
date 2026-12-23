@@ -4,7 +4,7 @@ import { baixar, erro, zip } from '../lib/arquivos';
 import { temKml, trocarSistema, type Config } from '../lib/documento';
 import { kmzConferencia } from '../lib/earth';
 import { montarLote, situacoes, type ItemLote, type Situacao } from '../lib/lote';
-import { DOCS, Entrada, Marca, OpcoesDatum, OpcoesMalha, Soltar, Status, type Msg } from './pecas';
+import { Baixar, DOCS, Entrada, Marca, OpcoesDatum, OpcoesMalha, Soltar, Status, type Msg } from './pecas';
 
 const FUSO = ['18S', '19S', '20S', '21S', '22S', '23S', '24S', '25S', '19N', '20N', '21N', '22N'];
 interface Props { itens: ItemLote[]; cfg: Config; setCfg: (c: Config) => void; tocar: () => void; adicionar: (f: File[]) => void; retirar: (i: ItemLote) => void; abrir: (i: ItemLote) => void; ocupado: boolean; aviso: string; ocr: boolean; setOcr: (v: boolean) => void }
@@ -16,15 +16,15 @@ export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocu
   function baixarKmz() {
     try {
       baixar(kmzConferencia(earth.map(s => ({ doc: s.it.doc, titulo: s.it.doc.dados.imovel + (s.it.doc.dados.matricula ? ' - Matrícula ' + s.it.doc.dados.matricula : ''), polys: s.it.doc.leitura!.polygons.map((p, i) => ({ p, res: s.res[i] })) })), { passo: null }), 'Lote_google_earth.kmz', 'application/vnd.google-earth.kmz');
-      setM({ t: 'Lote_google_earth.kmz gerado com ' + earth.length + ' imóvel(is).' + (S.length > earth.length ? ' ' + (S.length - earth.length) + ' ficaram de fora por falta de revisão, pendência não liberada ou sistema sem posição no mapa.' : '') });
-    } catch (e) { setM({ t: erro(e), ruim: true }); }
+      setM({ t: 'Lote_google_earth.kmz gerado com ' + earth.length + ' imóvel(is).' + (S.length > earth.length ? ' ' + (S.length - earth.length) + ' ficaram de fora por falta de revisão, pendência não liberada ou sistema sem posição no mapa.' : '') }); return true;
+    } catch (e) { setM({ t: erro(e), ruim: true }); return false; }
   }
   async function baixarZip() {
     setGera(true);
     try {
       const d = new Date(), z = (x: number) => String(x).padStart(2, '0'), nome = 'Lote_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.zip';
-      baixar(zip(await montarLote(S, cfg, { original: orig, planta: pl })), nome, 'application/zip'); setM({ t: nome + ' gerado com ' + vao + ' imóvel(is).' + (S.length > vao ? ' ' + (S.length - vao) + ' ficaram de fora; os motivos estão no RESUMO.csv.' : '') });
-    } catch (e) { setM({ t: erro(e), ruim: true }); } finally { setGera(false); }
+      baixar(zip(await montarLote(S, cfg, { original: orig, planta: pl })), nome, 'application/zip'); setM({ t: nome + ' gerado com ' + vao + ' imóvel(is).' + (S.length > vao ? ' ' + (S.length - vao) + ' ficaram de fora; os motivos estão no RESUMO.csv.' : '') }); return true;
+    } catch (e) { setM({ t: erro(e), ruim: true }); return false; } finally { setGera(false); }
   }
   return <>
     <h2>Vários arquivos de uma vez</h2>
@@ -40,8 +40,8 @@ export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocu
         <Marca v={pl} set={setPl}>Incluir planta em PDF</Marca>
         {pl && <label className="field">Folha <select value={cfg.folha} onChange={e => setCfg({ ...cfg, folha: e.target.value })}>{['A4', 'A3', 'A2', 'A1'].map(f => <option key={f}>{f}</option>)}</select></label>}
         <Marca v={orig} set={setOrig}>Incluir o documento original renomeado</Marca>
-        <button className="primary" disabled={ocupado || gera || !vao} onClick={baixarZip}>Baixar ZIP</button>
-        <button disabled={ocupado || !earth.length} onClick={baixarKmz}>Baixar KMZ de conferência</button></div>
+        <Baixar primary disabled={ocupado || gera || !vao} fn={baixarZip}>Baixar ZIP</Baixar>
+        <Baixar disabled={ocupado || !earth.length} fn={baixarKmz}>Baixar KMZ de conferência</Baixar></div>
       <p className="hint">O KMZ reúne no Google Earth os mesmos imóveis do ZIP, uma pasta para cada um, com vértices e malha UTM.</p>
     </>}
   </>;
@@ -59,6 +59,6 @@ function Linha({ s, tocar, abrir, retirar }: { s: Situacao; tocar: () => void; a
     <td><select value={d.crs.zone ? d.crs.zone + (d.crs.south ? 'S' : 'N') : ''} disabled={!lido || d.crs.datum === 'LOCAL'} aria-label={'Fuso de ' + arq} onChange={e => troca({ zone: parseInt(e.target.value, 10) || 0, south: !e.target.value.endsWith('N') })}><option value="">Fuso</option>{FUSO.map(f => <option key={f}>{f}</option>)}</select></td>
     <td className={'txt wrap ' + (s.status === 'pronto' ? 'ok' : s.status === 'fila' || s.status === 'lendo' ? '' : 'fail')}>{rot}{s.status === 'pendente' && <Marca v={it.forcar} set={v => { it.forcar = v; tocar(); }}>Incluir marcado como PENDENTE</Marca>}</td>
     <td className="wrap">{s.vai ? s.nome : 'fora do ZIP'}</td>
-    <td><button disabled={!lido} onClick={abrir}>Conferir</button><button disabled={it.estado === 'lendo'} aria-label={'Retirar ' + arq} onClick={retirar}>×</button></td>
+    <td><button className="fix" disabled={!lido} onClick={abrir}>Conferir</button><button disabled={it.estado === 'lendo'} aria-label={'Retirar ' + arq} onClick={retirar}>×</button></td>
   </tr>;
 }

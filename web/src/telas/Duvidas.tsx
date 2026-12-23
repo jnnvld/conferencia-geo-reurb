@@ -22,13 +22,13 @@ export function Recorte({ imagem, palavras, alvo }: { imagem?: Blob; palavras: P
 }
 const pct = (w: Palavra) => Math.round(w.conf) + '%';
 
-export function Duvidas({ doc, p, quem, tocar, ver }: { doc: Doc; p: Poligono; quem: string; tocar: () => void; ver: (i: number) => void }) {
+export function Duvidas({ doc, p, quem, pode, tocar, ver }: { pode: () => boolean; doc: Doc; p: Poligono; quem: string; tocar: () => void; ver: (i: number) => void }) {
   if (!doc.ocr) return null; const o = doc.ocr;
   const l = p.vertices.flatMap((v, i) => duvidas(doc, v).map(q => ({ v, i, q }))).sort((a, b) => +b.q.diverge - +a.q.diverge), n = l.filter(x => x.q.diverge).length, fora = outras(doc);
   const linha = (v: Vertice, i: number, q: Duvida) => <li key={q.w.a}>
     <Recorte imagem={o.imagens[q.w.p]} palavras={[q.w]} alvo={v.name + ', ' + ROTULO[q.campo]} />
     <p><strong>{v.name}, {ROTULO[q.campo]}</strong><br />{q.w.alt != null ? <>1ª leitura: <b>{q.w.t}</b><br />2ª leitura: <b>{q.w.alt}</b></> : <>Lido: <b>{q.w.t}</b>{q.w.partida ? ', número partido em dois' : suja(q.w.t) ? ', com caractere estranho no meio' : ', confiança de ' + pct(q.w)}</>}<br />Na tabela: <b>{mostrar(v, q.campo) || 'vazio'}</b></p>
-    <div className="row"><button onClick={() => { conferi(doc, quem, v, q); tocar(); }}>A tabela está certa</button><button className="link" onClick={() => ver(i)}>Corrigir na tabela</button></div>
+    <div className="row"><button onClick={() => { if (!pode()) return; conferi(doc, quem, v, q); tocar(); }}>A tabela está certa</button><button className="link" onClick={() => ver(i)}>Corrigir na tabela</button></div>
   </li>;
   return <div className="duvidas">
     <h3>Dúvidas da leitura</h3>
