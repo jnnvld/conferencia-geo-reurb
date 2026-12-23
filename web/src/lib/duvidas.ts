@@ -2,12 +2,12 @@
 export type Caixa = [number, number, number, number];
 export interface Lida { t: string; conf: number; box: Caixa; linha: number }
 /** Palavra no texto final: [a, b) são posições no texto; p é a página em "imagens". */
-export interface Palavra { a: number; b: number; t: string; p: number; box: Caixa; conf: number; alt?: string; ok?: boolean }
-export const CONF_MIN = 70;
+export interface Palavra { a: number; b: number; t: string; p: number; box: Caixa; conf: number; alt?: string; partida?: boolean; ok?: boolean }
+export const CONF_MIN = 70, CONF_GRAVE = 30;
 export const temNumero = (s: string) => /\d/.test(s);
 /** Caractere estranho entre algarismos, como em 8.614.725,2)0: o valor lido pode estar truncado. */
 export const suja = (s: string) => /\d[.,]\d*[^\d\s.,:;°º'"’”\/=mM²-]{1,2}\d/.test(s);
-export const divergente = (w: Palavra) => w.alt != null || suja(w.t);
+export const divergente = (w: Palavra) => w.alt != null || !!w.partida || suja(w.t) || w.conf < CONF_GRAVE;
 export const duvidosa = (w: Palavra) => !w.ok && temNumero(w.t + (w.alt ?? '')) && (divergente(w) || w.conf < CONF_MIN);
 
 const limpo = (s: string) => s.replace(/[º°˚*]/g, '°').replace(/[’‘´`′]/g, "'").replace(/[”“″]/g, '"').replace(/''/g, '"').replace(/\s/g, '').replace(/^[^0-9A-Za-zÀ-ú]+|[.,;:)\]|]+$/g, '').replace(/(\d)me?$/, '$1');
@@ -24,6 +24,7 @@ export function juntar(A: Lida[], B: Lida[]): { text: string; palavras: Palavra[
     const ta = as.map(q => q.t).join(' '), tb = rs.map(q => q.t).join(' ');
     if (temNumero(w.t + (as.length === 1 ? tb : '')) && limpo(ta) !== limpo(tb)) palavras[i].alt = tb;
   });
+  palavras.forEach((w, i) => { const q = palavras[i + 1]; if (q && A[i].linha === A[i + 1].linha && /\d$/.test(w.t) && /^[.,]\d/.test(q.t)) w.partida = q.partida = true; });
   const soltas = B.filter(q => !usadas.has(q) && q.conf >= 50 && /\d{2}/.test(q.t)).map(q => q.t);
   return { text, palavras, soltas, conf: A.length ? A.reduce((s, w) => s + w.conf, 0) / A.length : 0 };
 }

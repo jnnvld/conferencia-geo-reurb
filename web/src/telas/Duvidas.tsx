@@ -1,7 +1,7 @@
 /* Dúvidas do OCR: o recorte da imagem original ao lado do valor lido. */
 import { useEffect, useRef } from 'react';
 import { conferi, duvidas, mostrar, outras, palavrasDe, ROTULO, type Doc, type Duvida } from '../lib/documento';
-import type { Palavra } from '../lib/duvidas';
+import { suja, type Palavra } from '../lib/duvidas';
 import type { Poligono, Vertice } from '../motor/tipos';
 
 /** Trecho da página com as palavras pedidas; as duvidosas ficam contornadas. */
@@ -27,12 +27,12 @@ export function Duvidas({ doc, p, quem, tocar, ver }: { doc: Doc; p: Poligono; q
   const l = p.vertices.flatMap((v, i) => duvidas(doc, v).map(q => ({ v, i, q }))).sort((a, b) => +b.q.diverge - +a.q.diverge), n = l.filter(x => x.q.diverge).length, fora = outras(doc);
   const linha = (v: Vertice, i: number, q: Duvida) => <li key={q.w.a}>
     <Recorte imagem={o.imagens[q.w.p]} palavras={[q.w]} alvo={v.name + ', ' + ROTULO[q.campo]} />
-    <p><strong>{v.name}, {ROTULO[q.campo]}</strong><br />{q.w.alt != null ? <>1ª leitura: <b>{q.w.t}</b><br />2ª leitura: <b>{q.w.alt}</b></> : <>Lido: <b>{q.w.t}</b>{q.diverge ? ', com caractere estranho no meio' : ', confiança de ' + pct(q.w)}</>}<br />Na tabela: <b>{mostrar(v, q.campo) || 'vazio'}</b></p>
+    <p><strong>{v.name}, {ROTULO[q.campo]}</strong><br />{q.w.alt != null ? <>1ª leitura: <b>{q.w.t}</b><br />2ª leitura: <b>{q.w.alt}</b></> : <>Lido: <b>{q.w.t}</b>{q.w.partida ? ', número partido em dois' : suja(q.w.t) ? ', com caractere estranho no meio' : ', confiança de ' + pct(q.w)}</>}<br />Na tabela: <b>{mostrar(v, q.campo) || 'vazio'}</b></p>
     <div className="row"><button onClick={() => { conferi(doc, quem, v, q); tocar(); }}>A tabela está certa</button><button className="link" onClick={() => ver(i)}>Corrigir na tabela</button></div>
   </li>;
   return <div className="duvidas">
     <h3>Dúvidas da leitura</h3>
-    <p className={'hint' + (n ? ' need' : '')}>{l.length ? (n ? n + ' número(s) em que as duas leituras não coincidem ou há caractere estranho; decida cada um antes de marcar a revisão. ' : '') + (l.length > n ? l.length - n + ' com baixa confiança.' : '') : 'Nenhuma dúvida em aberto nos vértices. As duas leituras podem errar igual: compare a tabela com o documento.'}</p>
+    <p className={'hint' + (n ? ' need' : '')}>{l.length ? (n ? n + ' número(s) com divergência entre as leituras, partidos, com caractere estranho ou quase ilegíveis; decida cada um antes de marcar a revisão. ' : '') + (l.length > n ? l.length - n + ' com baixa confiança.' : '') : 'Nenhuma dúvida em aberto nos vértices. As duas leituras podem errar igual: compare a tabela com o documento.'}</p>
     {l.length > 0 && <ul>{l.slice(0, 30).map(x => linha(x.v, x.i, x.q))}</ul>}
     {l.length > 30 && <p className="hint">Mostrando 30 de {l.length}. As demais aparecem conforme você decide estas.</p>}
     {fora.length + o.soltas.length > 0 && <details><summary>Outros números com dúvida no documento ({fora.length + o.soltas.length})</summary>

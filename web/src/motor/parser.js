@@ -315,6 +315,8 @@ function parse(text) {
   const noCoords = polygons.length > 0 && !pairs.length;
   const sujos = [...new Set((t.match(/(?<![\d.,])\d[\d.,]*[^\d\s.,:;°'"\/=mM²-]{1,2}\d[^\s;]{0,12}/g) || []).filter(s => /^\d+[.,]/.test(s)))];
   if (sujos.length) notes.push(sujos.length + ' número(s) com caractere estranho no meio (' + sujos.slice(0, 4).join(', ') + '). O valor na tabela pode estar incompleto; confira no documento.');
+  const partidos = [...new Set(t.match(/\d[\d.,]{0,20} {1,3}[.,]\d{1,4}/g) || [])];
+  if (partidos.length) notes.push(partidos.length + ' número(s) partido(s) em dois no texto (' + partidos.slice(0, 4).join('; ') + '). A tabela pode ter ficado só com o primeiro pedaço; confira no documento.');
   if (noCoords) notes.push('Nenhuma coordenada no texto: o perímetro foi montado só por azimutes e distâncias, a partir de (0, 0). Informe a coordenada do primeiro vértice para georreferenciar.');
   if (polygons.some(p => p.vertices.some(v => v.autoName))) notes.push('Há vértices sem nome reconhecido no documento; receberam nomes provisórios (P-01, P-02...).');
   if (/\b(raio\s+(?:de|=)|desenvolvimento\s+(?:de|=)|em\s+curva)/i.test(t)) notes.push('O texto cita curva. Esta versão desenha o lado como reta; confira se a distância é a corda ou o desenvolvimento.');

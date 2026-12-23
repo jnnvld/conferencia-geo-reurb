@@ -58,9 +58,11 @@ export function palavrasDe(d: Doc, v: Vertice): Palavra[] {
 /** Números lidos com dúvida em um vértice e o campo a que pertencem. */
 export function duvidas(d: Doc, v: Vertice): Duvida[] {
   const L = (v as Vertice & { legPos?: [number, number] }).legPos;
+  let antes: Campo = 'e';
   return palavrasDe(d, v).filter(duvidosa).map(w => {
     const n = alg(w.t), bate = (k: Campo) => { const x = alg(mostrar(v.read ?? {}, k)); return n.length > 1 && !!x && (x.startsWith(n) || n.startsWith(x) || x.includes(n)); }, lado = !!L && w.b > L[0] + d.base && w.a < L[1] + d.base;
-    return { w, campo: lado ? (/[°º'"]/.test(w.t) || !bate('dist') ? 'az' : 'dist') : bate('n') && !bate('e') ? 'n' : 'e', diverge: divergente(w) };
+    antes = w.partida && /^[.,]/.test(w.t) ? antes : lado ? (/[°º'"]/.test(w.t) || !bate('dist') ? 'az' : 'dist') : bate('n') && !bate('e') ? 'n' : 'e';
+    return { w, campo: antes, diverge: divergente(w) };
   });
 }
 /** Divergências entre as duas leituras (ou números com caractere estranho), nos vértices, que o usuário ainda não decidiu. */
@@ -68,7 +70,7 @@ export const abertas = (d: Doc) => d.leitura?.polygons.flatMap(p => p.vertices.f
 /** Dúvidas em números fora dos vértices (área, matrícula, datum...). */
 export const outras = (d: Doc) => { const u = new Set(d.leitura?.polygons.flatMap(p => p.vertices.flatMap(v => palavrasDe(d, v)))); return d.ocr?.palavras.filter(w => duvidosa(w) && temNumero(w.t) && !u.has(w)) ?? []; };
 export function conferi(d: Doc, quem: string, v: Vertice, q: Duvida) {
-  q.w.ok = true; d.leitura!.review.log.push({ when: new Date().toLocaleString('pt-BR'), who: quem.trim(), vertex: v.name, field: ROTULO[q.campo] + ' (dúvida do OCR)', read: q.w.t, value: 'valor da tabela mantido: ' + (mostrar(v, q.campo) || 'vazio'), source: q.w.alt != null ? 'segunda leitura: ' + q.w.alt : 'confiança de ' + Math.round(q.w.conf) + '%' });
+  q.w.ok = true; d.leitura!.review.log.push({ when: new Date().toLocaleString('pt-BR'), who: quem.trim(), vertex: v.name, field: ROTULO[q.campo] + ' (dúvida do OCR)', read: q.w.t, value: 'valor da tabela mantido: ' + (mostrar(v, q.campo) || 'vazio'), source: q.w.alt != null ? 'segunda leitura: ' + q.w.alt : q.w.partida ? 'número partido em dois pelo OCR' : 'confiança de ' + Math.round(q.w.conf) + '%' });
 }
 /** Correção digitada na tabela. Devolve a mensagem de erro, ou null. */
 export function editar(d: Doc, quem: string, v: Vertice, k: Campo, raw: string): string | null {
