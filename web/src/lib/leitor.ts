@@ -4,6 +4,8 @@ import type { Worker as OcrWorker } from 'tesseract.js';
 import { inclinacao, tirarLinhas, tratar } from './imagem';
 import { juntar, type Lida, type Palavra } from './duvidas';
 type Aviso = (p: number, msg: string) => void;
+interface Opcoes { pages: string; forceOcr: boolean; sinal?: AbortSignal }
+const seguir = (o: Opcoes) => { if (o.sinal?.aborted) throw new Error('Leitura cancelada.'); };
 export interface Lido { text: string; ocrPages: number; confidence: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 interface Parte { text: string; ocrPages: number; conf: number; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 const bib = (p: string) => new URL('bib/' + p, document.baseURI).href;
@@ -62,7 +64,7 @@ async function textoDaPagina(page: PDFPageProxy) {
   });
   return s;
 }
-async function lerPdf(file: File, o: { pages: string; forceOcr: boolean }, aviso: Aviso): Promise<Parte> {
+async function lerPdf(file: File, o: Opcoes, aviso: Aviso): Promise<Parte> {
   const [lib, trab] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.min.mjs'),import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
   lib.GlobalWorkerOptions.workerSrc = trab.default;
   const tarefa = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: bib('pdf/cmaps/'), cMapPacked: true, standardFontDataUrl: bib('pdf/standard_fonts/'), wasmUrl: bib('pdf/wasm/'), iccUrl: bib('pdf/iccs/') });
@@ -70,7 +72,7 @@ async function lerPdf(file: File, o: { pages: string; forceOcr: boolean }, aviso
     const pdf = await tarefa.promise.catch(e => { throw new Error(e?.name === 'PasswordException' ? 'O PDF tem senha. Remova a senha e tente de novo.' : 'Não foi possível abrir o PDF: ' + (e?.message || e)); });
     const lista = paginas(o.pages, pdf.numPages), out: Parte[] = [];
     for (let k = 0; k < lista.length; k++) {
-      const page = await pdf.getPage(lista[k]), msg = 'Página ' + lista[k] + ' de ' + pdf.numPages; aviso(k / lista.length, msg);
+      seguir(o); const page = await pdf.getPage(lista[k]), msg = 'Página ' + lista[k] + ' de ' + pdf.numPages; aviso(k / lista.length, msg);
       const s = o.forceOcr ? '' : await textoDaPagina(page);
       if ((s.match(/[A-Za-zÀ-ú0-9]/g) || []).length < 80) {
         const b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(4, 2500 / Math.min(b.width, b.height)) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
@@ -89,18 +91,18 @@ async function lerImagem(file: File, aviso: Aviso): Promise<Parte> {
 }
 let fila: Promise<unknown> = Promise.resolve();
 /** Uma leitura por vez: o OCR usa muita memória. */
-export function lerArquivos(files: File[], o: { pages: string; forceOcr: boolean }, aviso: Aviso): Promise<Lido> {
+export function lerArquivos(files: File[], o: Opcoes, aviso: Aviso): Promise<Lido> {
   const p = fila.then(async () => {
     const out: Parte[] = [];
     for (let i = 0; i < files.length; i++) {
-      const f = files[i], rep: Aviso = (q, m) => aviso((i + q) / files.length, m); let r: Parte;
+      seguir(o); const f = files[i], rep: Aviso = (q, m) => aviso((i + q) / files.length, m); let r: Parte;
       if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') r = await lerPdf(f, o, rep);
       else if (/\.(txt|csv)$/i.test(f.name) || f.type.startsWith('text/')) { const b = await f.arrayBuffer(); let s: string; try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { s = new TextDecoder('windows-1252').decode(b); } r = soTexto(s); }
       else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name)) r = await lerImagem(f, rep);
       else throw new Error('Formato não aceito: ' + f.name + '. Use PDF, PNG, JPG, WEBP, BMP, TXT ou CSV.');
       out.push(r);
     }
-    const s = somar(out); return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };
+    seguir(o); const s = somar(out); return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };
   });
   fila = p.catch(() => {}); return p;
 }

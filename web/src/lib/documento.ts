@@ -4,25 +4,35 @@ import { Parser } from '../motor/parser.js';
 import { Cad, type OpcoesCena } from '../motor/cad.js';
 import { Conf } from '../motor/conferencia.js';
 import { montarPlanta, type DadosPlanta } from '../motor/planta.js';
-import { divergente, duvidosa, temNumero, type Palavra } from './duvidas';
+import { deslocar, divergente, duvidosa, temNumero, type Palavra } from './duvidas';
 import type { Ajuste, Avaliacao, Crs, Leitura, Poligono, Vertice } from '../motor/tipos';
 
 export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; conf: boolean; table: boolean; quem: string; folha: string; plantaEscala: string }
 export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, conf: true, table: true, quem: '', folha: 'A3', plantaEscala: '' };
-export interface Doc { arquivo: string; arquivos: File[]; texto: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta }
+export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta }
 export interface LeituraOcr { paginas: number; conf: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 export type Campo = 'name' | 'e' | 'n' | 'az' | 'dist' | 'conf';
 export const ROTULO: Record<Campo, string> = { name: 'Nome', e: 'E', n: 'N', az: 'Azimute', dist: 'Distância', conf: 'Confrontante' };
 const F = Geo.fmt;
 
-export const novoDoc = (x: Partial<Doc> = {}): Doc => ({ arquivo: 'texto colado', arquivos: [], texto: '', base: 0, ocr: null, titulo: 'PERÍMETRO', leitura: null, ring: 0, crs: { datum: '', zone: 0, south: true }, dados: { imovel: '', matricula: '', municipio: '', responsavel: '', art: '' }, ...x });
+export const novoDoc = (x: Partial<Doc> = {}): Doc => ({ arquivo: 'texto colado', arquivos: [], texto: '', extraido: null, lido: '', base: 0, ocr: null, titulo: 'PERÍMETRO', leitura: null, ring: 0, crs: { datum: '', zone: 0, south: true }, dados: { imovel: '', matricula: '', municipio: '', responsavel: '', art: '' }, ...x });
 export function numero(s: string): number | null { const x = Parser.parseNum(s.trim() || 'x', 'dist', true); return isFinite(x) && x >= 0 ? x : null; }
 export const tolerancia = (c: Config) => ({ dist: numero(c.tolD) ?? 0.01, az: numero(c.tolA) });
 export const poligono = (d: Doc): Poligono | null => d.leitura?.polygons[d.ring] ?? null;
 
+/** O texto mudou depois da leitura: a tabela e os trechos de origem já não correspondem a ele. */
+export const mudouTexto = (d: Doc) => !!d.leitura && d.texto !== d.lido;
+export function mudarTexto(d: Doc, t: string) { if (d.ocr) d.ocr.palavras = deslocar(d.ocr.palavras, d.texto, t); d.texto = t; if (mudouTexto(d)) d.leitura!.review.table = false; }
+/** Trecho em que o texto do arquivo e o editado diferem. */
+function diferenca(a: string, b: string): [string, string] {
+  let i = 0, f = 0; const n = Math.min(a.length, b.length); while (i < n && a[i] === b[i]) i++; while (f < n - i && a[a.length - 1 - f] === b[b.length - 1 - f]) f++;
+  const c = (s: string) => { const x = s.slice(Math.max(0, i - 15), Math.min(s.length, s.length - f + 15)).replace(/\s+/g, ' '); return x.length > 160 ? x.slice(0, 160) + '…' : x; }; return [c(a), c(b)];
+}
+export const TEXTO = 'Texto antes da leitura';
 /** Lê o texto (ou só um trecho). Devolve a mensagem de erro, ou null se formou um perímetro. */
-export function ler(d: Doc, a = 0, b = d.texto.length): string | null {
-  const r = Parser.parse(d.texto.slice(a, b)); r.review = Conf.newReview(); r.crs.evidence ??= {}; d.base = a; d.ring = 0;
+export function ler(d: Doc, a = 0, b = d.texto.length, quem = ''): string | null {
+  const r = Parser.parse(d.texto.slice(a, b)); r.review = Conf.newReview(); r.crs.evidence ??= {}; d.base = a; d.ring = 0; d.lido = d.texto;
+  d.ocr?.palavras.forEach(w => { w.ok = false; }); // a tabela volta ao valor lido, e as dúvidas também
   if (!r.crs.datum || !r.crs.zone) { // o sistema pode estar fora do trecho selecionado
     const w = Parser.parse(d.texto).crs;
     if (!r.crs.datum) { r.crs.datum = w.datum; r.crs.evidence.datum = w.evidence?.datum; } if (!r.crs.zone) { r.crs.zone = w.zone; r.crs.evidence.zone = w.evidence?.zone; }
@@ -30,6 +40,7 @@ export function ler(d: Doc, a = 0, b = d.texto.length): string | null {
   d.crs = { datum: r.crs.datum || (r.noCoords ? 'LOCAL' : ''), zone: r.crs.zone || 0, south: r.crs.south };
   if (!r.polygons.length) { d.leitura = null; return d.texto.trim() ? 'Foram achadas ' + r.counts.pairs + ' coordenada(s) e ' + r.counts.legs + ' lado(s), e isso não forma um perímetro. Corrija o texto ou selecione só a descrição.' : 'Carregue um documento ou cole o texto do memorial.'; }
   r.polygons.forEach(p => p.vertices.forEach(v => { v.read = { name: v.name, e: v.e, n: v.n, az: v.az, dist: v.dist, conf: v.conf }; }));
+  if (d.extraido != null && d.texto !== d.extraido) { const [read, value] = diferenca(d.extraido, d.texto); r.review.log.push({ when: new Date().toLocaleString('pt-BR'), who: quem.trim(), vertex: 'Documento', field: TEXTO, read, value, source: 'texto editado pelo usuário' }); }
   d.leitura = r; return null;
 }
 export function mostrar(v: Partial<Vertice>, k: Campo): string {
@@ -107,7 +118,7 @@ export const planta = (d: Doc, p: Poligono, r: Avaliacao, c: Config) => montarPl
 /** Motivos que ainda impedem exportar; lista vazia libera. */
 export function travas(d: Doc, r: Avaliacao, temCena: boolean): string[] {
   const v = d.leitura!.review, out: string[] = [];
-  if (!v.table) out.push('marcar a revisão da tabela (etapa 2)'); if (!v.crs || !Geo.isReady(d.crs)) out.push('confirmar o sistema (etapa 3)');
+  if (mudouTexto(d)) out.push('ler as coordenadas de novo, porque o texto mudou (etapa 1)'); if (!v.table) out.push('marcar a revisão da tabela (etapa 2)'); if (!v.crs || !Geo.isReady(d.crs)) out.push('confirmar o sistema (etapa 3)');
   if (r.blocked) out.push('resolver a inconsistência impeditiva (etapa 4)'); else if (!temCena) out.push('corrigir a malha ou a escala'); return out;
 }
 export const temKml = (c: Crs) => Geo.isReady(c) && !Geo.isLocal(c) && Geo.transformKind(c.datum) !== 'sem-grade';

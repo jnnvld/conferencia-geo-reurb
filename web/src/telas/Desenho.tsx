@@ -4,7 +4,7 @@ import { Cad } from '../motor/cad.js';
 import type { Item } from '../motor/tipos';
 
 export interface Forma { cor: string; fora?: boolean; pts?: [number, number][]; fechada?: boolean; w?: number; x?: number; y?: number; r?: number; i?: number; texto?: string; h?: number; rot?: number; ha?: number; va?: number }
-export function naAreia(hex: string) { // escurece cores claras do CAD para o fundo areia
+export function naAreia(hex: string) { // escurece cores claras do CAD para o fundo branco
   const c = [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16)), lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; if (Math.min(...c) > 200) return '#2b3a2e';
   const k = lum > 0.42 ? 0.42 / lum : 1; return 'rgb(' + c.map(x => Math.round(x * k)).join(',') + ')';
 }
@@ -19,8 +19,8 @@ export function formas(items: Item[], layers: Record<string, number | string>, t
 type Vista = [number, number, number, number];
 const ANCORA = ['start', 'middle', 'end'] as const;
 
-export function Desenho({ itens, vazio, sel = -1, escolher }: { itens: Forma[] | null; vazio: string; sel?: number; escolher?: (i: number) => void }) {
-  const svg = useRef<SVGSVGElement>(null), pega = useRef<[number, number] | null>(null), pick = useRef(escolher); pick.current = escolher;
+export function Desenho({ itens, vazio, sel = -1, escolher, papel }: { papel?: boolean; itens: Forma[] | null; vazio: string; sel?: number; escolher?: (i: number) => void }) {
+  const svg = useRef<SVGSVGElement>(null), pega = useRef<[number, number] | null>(null), dedos = useRef(new Map<number, [number, number]>()), pick = useRef(escolher); pick.current = escolher;
   const lim = useMemo(() => {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; const ext = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
     itens?.forEach(s => { if (s.fora) return; if (s.pts) s.pts.forEach(p => ext(p[0], p[1])); else ext(s.x!, s.y!); });
@@ -40,10 +40,13 @@ export function Desenho({ itens, vazio, sel = -1, escolher }: { itens: Forma[] |
       return s.i != null ? <circle key={k} data-i={s.i} className={s.i === sel ? 'on' : ''} cx={X(s.x!)} cy={Y(s.y!)} r={s.r} fill={s.cor} stroke="transparent" strokeWidth={14} vectorEffect="non-scaling-stroke" pointerEvents="all" style={{ cursor: 'pointer' }} onClick={() => pick.current?.(s.i!)} /> : <circle key={k} cx={X(s.x!)} cy={Y(s.y!)} r={s.r} fill={s.cor} />;
     });
   }, [itens, lim, sel]);
-  if (!tem) return <div className="cad"><p className="empty">{vazio}</p></div>;
-  const desce = (e: PointerEvent<SVGSVGElement>) => { pega.current = em(e.clientX, e.clientY); if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId); }, solta = () => { pega.current = null; };
-  const move = (e: PointerEvent<SVGSVGElement>) => { const a = pega.current; if (!a || !e.buttons) return; const p = em(e.clientX, e.clientY); setVb(v => [v[0] - p[0] + a[0], v[1] - p[1] + a[1], v[2], v[3]]); };
-  return <div className="cad">
+  if (!tem) return <div className="cad"><p className="empty"><span>{vazio}</span></p></div>;
+  const desce = (e: PointerEvent<SVGSVGElement>) => { dedos.current.set(e.pointerId, [e.clientX, e.clientY]); pega.current = dedos.current.size > 1 ? null : em(e.clientX, e.clientY); if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId); }, solta = (e: PointerEvent<SVGSVGElement>) => { dedos.current.delete(e.pointerId); pega.current = null; };
+  const move = (e: PointerEvent<SVGSVGElement>) => {
+    const eu = dedos.current.get(e.pointerId), outro = eu && [...dedos.current].find(([k]) => k !== e.pointerId)?.[1];
+    if (eu && outro) { const d = (p: [number, number]) => Math.hypot(p[0] - outro[0], p[1] - outro[1]), novo: [number, number] = [e.clientX, e.clientY]; if (d(eu) > 10 && d(novo) > 10) zoom(d(eu) / d(novo), em((novo[0] + outro[0]) / 2, (novo[1] + outro[1]) / 2)); dedos.current.set(e.pointerId, novo); return; }
+    const a = pega.current; if (!a || !e.buttons) return; const p = em(e.clientX, e.clientY); setVb(v => [v[0] - p[0] + a[0], v[1] - p[1] + a[1], v[2], v[3]]); };
+  return <div className={'cad cheio' + (papel ? ' papel' : '')}>
     <svg ref={svg} role="img" aria-label="Desenho do perímetro" viewBox={vb.join(' ')} onPointerDown={desce} onPointerMove={move} onPointerUp={solta} onPointerCancel={solta}>{corpo}</svg>
     <div className="tools"><button aria-label="Aproximar" onClick={() => zoom(1 / 1.4)}>+</button><button aria-label="Afastar" onClick={() => zoom(1.4)}>−</button><button onClick={() => setVb(lim.toda)}>Enquadrar</button></div>
   </div>;

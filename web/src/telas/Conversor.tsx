@@ -8,7 +8,7 @@ import { numero } from '../lib/documento';
 import { garantirGrade } from '../lib/grades';
 import { Desenho, formas, naAreia, type Forma } from './Desenho';
 import { Mapa, type DadosMapa } from './Mapa';
-import { Entrada, Marca, Sistema, Soltar, Status, type Msg } from './pecas';
+import { Baixar, Entrada, Marca, Sistema, Soltar, Status, type Msg } from './pecas';
 
 const F = Geo.fmt, NADA: Msg = { t: '' }, AUX = ['TABELA', 'CARIMBO', 'MALHA', 'TEXTO_MALHA', 'COTAS', 'AZIMUTES', 'FOLHA'];
 interface Arq { tipo: 'dxf' | 'kml'; nome: string; buf: ArrayBuffer; formas: FormaCad[]; anotado: boolean }
@@ -58,7 +58,7 @@ export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMa
   const camadas = useMemo(() => [...new Set(arq?.formas.map(s => s.layer))].sort(), [arq]), kml = arq?.tipo === 'kml', base = arq ? nomeArquivo(arq.nome.replace(/\.[^.]+$/, '')) : '';
   const tipo = crs.datum && crs.datum !== 'LOCAL' && Geo.isReady(crs) ? Geo.transformKind(crs.datum) : '';
   const texto = () => Cad.kmlFromShapes(A!.boas, crs, { title: arq!.nome + ' (' + Geo.describe(crs) + (tipo === 'parametros' ? ', convertido por parâmetros, precisão da ordem de metros' : '') + ')', fill: encher });
-  const rodar = (fn: () => string) => { try { setOut({ t: fn() }); } catch (e) { setOut({ t: erro(e), ruim: true }); } }, pode = ok && !!A && !A.problema;
+  const rodar = (fn: () => string) => { try { setOut({ t: fn() }); return true; } catch (e) { setOut({ t: erro(e), ruim: true }); return false; } }, pode = ok && !!A && !A.problema;
 
   return <div className="work"><div className="flow">
     <section className="block"><h2>Arquivo</h2><Soltar aceita=".dxf,.kml,.kmz,.dwg" titulo="Escolha ou solte um DXF, KML ou KMZ" ajuda="DXF vira KML ou KMZ. KML e KMZ viram DXF." receber={receber} /><Status m={st} /></section>
@@ -78,9 +78,9 @@ export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMa
         <p className={'hint' + (A.alerta ? ' need' : '')}>{A.nota}</p>
         <Marca v={ok && !A.problema} disabled={!!A.problema} set={setOk}><strong>Confirmo o sistema e a posição</strong></Marca>
         <div className="row">{kml
-          ? <button className="primary" disabled={!pode} onClick={() => rodar(() => { baixar(Cad.writeDXF(A.cena!, crs), base + '.dxf', 'application/dxf'); return base + '.dxf gerado em ' + Geo.describe(crs) + '.'; })}>Baixar DXF</button>
-          : <><button className="primary" disabled={!pode} onClick={() => rodar(() => { baixar(texto(), base + '.kml', 'application/vnd.google-earth.kml+xml'); return base + '.kml gerado com ' + A.boas.length + ' objetos.'; })}>Baixar KML</button><button disabled={!pode} onClick={() => rodar(() => { baixar(zip([{ name: 'doc.kml', data: texto() }]), base + '.kmz', 'application/vnd.google-earth.kmz'); return base + '.kmz gerado.'; })}>Baixar KMZ</button></>}</div>
-        <Status m={out} /><p className="hint">SIRGAS 2000 e WGS 84 são tratados como equivalentes para visualização.</p>
+          ? <Baixar primary disabled={!pode} fn={() => rodar(() => { baixar(Cad.writeDXF(A.cena!, crs), base + '.dxf', 'application/dxf'); return base + '.dxf gerado em ' + Geo.describe(crs) + '.'; })}>Baixar DXF</Baixar>
+          : <><Baixar primary disabled={!pode} fn={() => rodar(() => { baixar(texto(), base + '.kml', 'application/vnd.google-earth.kml+xml'); return base + '.kml gerado com ' + A.boas.length + ' objetos.'; })}>Baixar KML</Baixar><Baixar disabled={!pode} fn={() => rodar(() => { baixar(zip([{ name: 'doc.kml', data: texto() }]), base + '.kmz', 'application/vnd.google-earth.kmz'); return base + '.kmz gerado.'; })}>Baixar KMZ</Baixar></>}</div>
+        <Status aviso m={out} /><p className="hint">SIRGAS 2000 e WGS 84 são tratados como equivalentes para visualização.</p>
       </section>
     </>}
   </div><aside className="side"><Desenho itens={des} vazio={A?.problema || 'O conteúdo do arquivo aparece aqui.'} /><Mapa dados={A?.mapa ?? null} ligado={mapa} ligar={ligarMapa} visivel={visivel} /></aside></div>;
