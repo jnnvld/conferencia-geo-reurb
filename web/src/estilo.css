@@ -1,6 +1,6 @@
 /* Cores: papel branco, verde da mata, terra das curvas de nível e azul da hidrografia. */
 :root{color-scheme:light;--bg:#fff;--campo:#fff;--leve:#f1f6f3;--ink:#16231c;--soft:#526158;--line:#dbe4de;--borda:#7d8d83;--accent:#1c6b45;--accent-d:#114d31;--sobre:#fff;--terra:#94481c;--agua:#14618f;--ok:#1d6638;--bad:#b3261e;--warn:#7a5200;--erro-bg:#fcebe8;--duvida-bg:#fdf0cf;--gate:#e8f3ec;--sel:rgba(20,97,143,.1);--sombra:0 6px 16px -8px rgba(17,77,49,.45);
---texto:"Segoe UI",system-ui,Roboto,Arial,sans-serif;--h:0px}
+--texto:"Segoe UI",system-ui,Roboto,Arial,sans-serif;--h:0px;--sai:cubic-bezier(.22,1,.36,1)}
 :root[data-tema=escuro]{color-scheme:dark;--bg:#12201a;--campo:#1b2e25;--leve:#192b22;--ink:#e6efe9;--soft:#a7b9ae;--line:#2d4539;--borda:#708a7c;--accent:#7fd0a0;--accent-d:#a4e4bd;--sobre:#0d2117;--terra:#e5a37d;--agua:#7cc0ea;--ok:#86d6a2;--bad:#ff9d90;--warn:#e9c46a;--erro-bg:#44261f;--duvida-bg:#463a18;--gate:#1d3a2c;--sel:rgba(124,192,234,.16);--sombra:0 6px 16px -8px #000}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -19,7 +19,7 @@ p,blockquote,.duvidas+details li,details>ul>li{text-align:justify;hyphens:auto}
 .top h1{padding-bottom:10px}
 .top nav{display:flex;gap:4px;align-self:flex-end}
 .top nav button{border:0;border-radius:0;background:none;padding:12px 14px 14px;position:relative;box-shadow:none;transform:none;color:var(--soft)}
-.top nav button::after{content:"";position:absolute;inset:auto 10px 0;height:3px;border-radius:3px 3px 0 0;background:var(--accent);transform:scaleX(0);transition:transform .22s ease-out}
+.top nav button::after{content:"";position:absolute;inset:auto 10px 0;height:3px;border-radius:3px 3px 0 0;background:var(--accent);transform:scaleX(0);transition:transform .32s var(--sai)}
 .top nav button:hover{color:var(--ink)}
 .top nav button:hover::after{transform:scaleX(.35)}
 .top nav button[aria-selected=true]{color:var(--ink);font-weight:600}
@@ -59,7 +59,7 @@ p,blockquote,.duvidas+details li,details>ul>li{text-align:justify;hyphens:auto}
 
 /* botões e campos */
 button,input,select,textarea{font:inherit;color:inherit}
-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--campo);border:1px solid var(--borda);border-radius:7px;padding:8px 15px;cursor:pointer;transition:transform .16s ease-out,box-shadow .16s ease-out,border-color .16s}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--campo);border:1px solid var(--borda);border-radius:7px;padding:8px 15px;cursor:pointer;transition:transform .22s var(--sai),box-shadow .22s var(--sai),border-color .2s,background-color .2s,color .2s,opacity .2s;touch-action:manipulation}
 button:hover:not(:disabled){border-color:var(--accent);background:var(--leve);transform:translateY(-1px);box-shadow:var(--sombra)}
 button:active:not(:disabled){transform:scale(.96);box-shadow:none;transition-duration:.05s}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -72,7 +72,7 @@ button.link{border-color:transparent;background:none;text-decoration:underline;t
 .baixar:hover:not(:disabled) .seta{transform:translateY(2px)}
 .baixar .certo{stroke-dasharray:24;animation:risca .35s ease-out both}
 @keyframes risca{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
-input:not([type=checkbox]):not([type=file]),select,textarea{background:var(--campo);border:1px solid var(--borda);border-radius:7px;padding:7px 10px;transition:border-color .16s}
+input:not([type=checkbox]):not([type=file]),select,textarea{background:var(--campo);border:1px solid var(--borda);border-radius:7px;padding:7px 10px;transition:border-color .2s,background-color .2s}
 input:not([type=checkbox]):not([type=file]):hover:not(:disabled),select:hover:not(:disabled),textarea:hover{border-color:var(--accent)}
 input.bad{border-color:var(--bad)!important;background:var(--erro-bg)!important}
 ::placeholder{color:var(--soft);opacity:1}
@@ -101,7 +101,8 @@ input[type=file]::file-selector-button{font:inherit;color:inherit;background:var
 .field>span{display:block}
 .check{display:flex;gap:9px;align-items:center;padding:8px 0;font-size:14.5px;cursor:pointer}
 .grid3{display:grid;grid-template-columns:1.5fr 1.3fr .9fr;gap:12px}
-.gate{background:var(--gate);padding:8px 16px;border-radius:10px;align-items:center}
+.gate{background:var(--gate);padding:8px 16px;border-radius:10px;align-items:center;box-shadow:inset 0 0 0 0 var(--accent);transition:box-shadow .3s var(--sai)}
+.gate:has(input:checked){box-shadow:inset 0 0 0 2px var(--accent)}
 .status{min-height:1.4em;margin-top:8px;font-size:14px;color:var(--soft)}
 .status.error{color:var(--bad)}
 .row .status{margin:0;align-self:center}
@@ -114,10 +115,13 @@ progress{flex:1;height:8px;appearance:none;border:0;border-radius:8px;overflow:h
 progress::-webkit-progress-bar{background:var(--line)}
 progress::-webkit-progress-value{background:var(--accent);border-radius:8px;transition:width .3s}
 progress::-moz-progress-bar{background:var(--accent)}
-.seg{display:inline-flex;margin-top:14px;padding:3px;background:var(--leve);border:1px solid var(--line);border-radius:9px}
+.seg{display:inline-grid;grid-template-columns:1fr 1fr;position:relative;isolation:isolate;margin-top:14px;padding:3px;background:var(--leve);border:1px solid var(--line);border-radius:9px}
 .seg button{border:0;background:none;font-size:14px;padding:5px 14px;border-radius:6px;box-shadow:none!important;transform:none!important;color:var(--soft)}
-.seg button[aria-pressed=true]{background:var(--accent);color:var(--sobre);font-weight:600}
-.seg.lado{margin:12px 16px;align-self:flex-start}
+.seg::before{content:"";position:absolute;z-index:-1;inset:3px auto 3px 3px;width:calc(50% - 3px);border-radius:6px;background:var(--accent);transition:transform .32s var(--sai)}
+.seg:has(button:last-child[aria-pressed=true])::before{transform:translateX(100%)}
+.seg button:hover:not(:disabled){background:none}
+.seg button[aria-pressed=true]{color:var(--sobre);font-weight:600}
+.seg.lado{margin:0}
 textarea{width:100%;height:220px;resize:vertical;margin-top:10px;font-size:14px;line-height:1.6;display:block}
 textarea.short{height:100px;margin-bottom:10px}
 #original{margin-top:10px;height:480px;overflow:auto;border:1px solid var(--borda);border-radius:7px;background:#fff}
@@ -140,7 +144,9 @@ blockquote{margin:0 0 10px;padding:9px 14px;background:var(--leve);border-radius
 .cad .empty,.falhou p{text-align:center}
 .cad .empty{color:var(--soft);position:absolute;inset:0;display:grid;place-items:center;margin:auto;text-align:center;padding:20px}
 .cad .empty span{background:var(--bg);padding:8px 14px;border-radius:8px;max-width:40ch}
-.cad .tools{position:absolute;right:12px;top:12px;display:flex;gap:6px;margin:0}
+.barra{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line)}
+.barra .tools{display:flex;gap:6px;margin-left:auto}
+.barra .tools button{padding:6px 13px}
 .map{padding:14px 16px;border-top:1px solid var(--line)}
 .leaf{height:38vh;border-radius:8px;isolation:isolate}
 :root[data-tema=escuro] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
@@ -169,6 +175,14 @@ td input.duvida:not(.bad){background:var(--duvida-bg)!important;border-bottom:2p
 td button{padding:2px 10px;border-color:transparent;background:none}
 td button.fix{border-color:var(--borda);background:var(--campo);margin:5px 6px 0 0;padding:4px 11px}
 td button.link{margin-top:5px;padding:4px 6px}
+/* tabela de vértices: o calculado fica embaixo do valor do documento, para a situação caber na tela */
+.vertices th{padding:9px 7px}
+.vertices th small{display:block;font-weight:400;font-size:12px;color:var(--soft)}
+.vertices td{padding:3px 2px;transition:background-color .25s,box-shadow .2s}
+.vertices td:not(:has(input)){padding-inline:7px}
+.vertices td input.w-s{min-width:98px}.vertices td input.w-v{min-width:58px}.vertices td input.w-n{min-width:122px}.vertices td input.w-d{min-width:70px}.vertices td:nth-child(2) input{min-width:106px}
+.vertices td .calc{display:block;padding:0 6px 3px;color:var(--soft);font-size:13px}
+.vertices td.ok,.vertices td.fail{font-weight:600}
 td.wrap{white-space:normal;min-width:170px;overflow-wrap:anywhere}
 td.ok{color:var(--ok)}td.fail{color:var(--bad)}
 .batch td,#findings td{vertical-align:top;padding-block:8px}
@@ -184,6 +198,38 @@ td.ok{color:var(--ok)}td.fail{color:var(--bad)}
 .zona{margin:4px 0 6px;font-size:17px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
-@media(max-width:1000px){.work{grid-template-columns:minmax(0,1fr)}.flow{padding:0 16px 20px}.side{position:static;height:auto;border-left:0;border-top:1px solid var(--line)}.cad{height:60vh;flex:none}.top{padding:12px 16px 0}.top h1{flex:1}.top nav{order:3;width:100%;overflow-x:auto;scrollbar-width:none}.lema{order:4;flex-basis:100%;text-align:left;margin:8px 0}.steps ol{padding-inline:16px}.batch{padding-inline:16px}}
+/* movimento: entradas curtas, só de opacidade e posição */
+@keyframes entra{from{opacity:0;transform:translateY(12px)}}
+@keyframes surge{from{opacity:0}}
+.block,.batch>*{animation:entra .45s var(--sai) backwards}
+.block:nth-child(2){animation-delay:.05s}.block:nth-child(3){animation-delay:.1s}.block:nth-child(4){animation-delay:.15s}.block:nth-child(n+5){animation-delay:.2s}
+.cad svg,.cad .empty,.leaf,#original,textarea{animation:surge .4s ease-out}
+.duvidas li,.summary div,.hint.need,.lendo{animation:entra .35s var(--sai) backwards}
+.steps .done i svg path{stroke-dasharray:24;animation:risca .4s .25s ease-out backwards}
+.tema .ico{animation:gira .45s var(--sai)}
+@keyframes gira{from{transform:rotate(-90deg) scale(.4);opacity:0}}
+:root{interpolate-size:allow-keywords}
+details::details-content{height:0;opacity:0;overflow:clip;transition:height .3s var(--sai),opacity .25s,content-visibility .3s allow-discrete}
+details[open]::details-content{height:auto;opacity:1}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
+
+@media(max-width:1000px){.work{grid-template-columns:minmax(0,1fr)}.work{display:flex;flex-direction:column;align-items:stretch}.flow{display:contents}.flow>*{margin-inline:16px;order:1}.side{order:2;position:static;height:auto;border-left:0;border-bottom:1px solid var(--line)}#s3,#s4,#s5,.depois{order:3}.cad{height:54vh;flex:none;touch-action:pan-y}.top{padding:12px 16px 0}.top h1{flex:1}.top nav{order:3;width:100%;overflow-x:auto;scrollbar-width:none}.lema{order:4;flex-basis:100%;text-align:left;margin:8px 0}.steps ol{padding-inline:16px}.batch{padding-inline:16px}}
 @media(max-width:700px){.duvidas li{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:minmax(0,1fr)}.top nav{gap:0}.top nav button{padding-inline:7px;font-size:14px;white-space:nowrap}.num{display:none}.steps+.work{--h:74px}.steps a{font-size:12px;padding-right:4px}.tema span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.drop{padding:20px 14px}input:not([type=checkbox]),.field input,.field select,select,textarea{font-size:16px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}button:hover:not(:disabled),button:active:not(:disabled){transform:none}}
+/* celular: cada vértice vira uma ficha, com a situação sempre visível */
+@media(max-width:700px){
+.vertices{border:0;max-height:none;overflow:visible}
+.vertices table,.vertices tbody{display:block}
+.vertices thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.vertices tr{display:grid;grid-template-columns:1fr 1fr;position:relative;margin-bottom:12px;padding:6px 8px;border:1px solid var(--line);border-radius:10px}
+.vertices tr.fail{border-color:var(--bad);background:var(--erro-bg)}
+.vertices tr.sel{box-shadow:0 0 0 2px var(--agua)}
+.vertices tr.sel td{box-shadow:none}
+.vertices tr td{border:0;padding:4px 6px!important;background:none;min-width:0;white-space:normal}
+.vertices td[data-t]::before{content:attr(data-t);display:block;font-size:12.5px;font-weight:400;color:var(--soft)}
+.vertices td input:not([type=checkbox]){min-width:0!important;border-color:var(--line)!important}
+.vertices td .calc::before{content:"calc. "}
+.vertices td[data-t=Nome]{order:-3}.vertices td[data-t=Situação]{order:-2;padding-right:44px!important}
+.vertices td[data-t=Confrontante]{grid-column:1/-1}
+.vertices td.tira{position:absolute;top:4px;right:4px}.vertices td.tira button{min-width:40px;min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-delay:0s!important;transition-delay:0s!important}button:hover:not(:disabled),button:active:not(:disabled){transform:none}}

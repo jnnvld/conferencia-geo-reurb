@@ -1,6 +1,7 @@
 /* Desenho em SVG com aproximar, arrastar e enquadrar. */
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Cad } from '../motor/cad.js';
+import { semMovimento } from '../lib/movimento';
 import type { Item } from '../motor/tipos';
 
 export interface Forma { cor: string; fora?: boolean; pts?: [number, number][]; fechada?: boolean; w?: number; x?: number; y?: number; r?: number; i?: number; texto?: string; h?: number; rot?: number; ha?: number; va?: number }
@@ -19,7 +20,7 @@ export function formas(items: Item[], layers: Record<string, number | string>, t
 type Vista = [number, number, number, number];
 const ANCORA = ['start', 'middle', 'end'] as const;
 
-export function Desenho({ itens, vazio, sel = -1, escolher, papel }: { papel?: boolean; itens: Forma[] | null; vazio: string; sel?: number; escolher?: (i: number) => void }) {
+export function Desenho({ itens, vazio, sel = -1, escolher, papel, children }: { children?: ReactNode; papel?: boolean; itens: Forma[] | null; vazio: string; sel?: number; escolher?: (i: number) => void }) {
   const svg = useRef<SVGSVGElement>(null), pega = useRef<[number, number] | null>(null), dedos = useRef(new Map<number, [number, number]>()), pick = useRef(escolher); pick.current = escolher;
   const lim = useMemo(() => {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; const ext = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
@@ -27,27 +28,35 @@ export function Desenho({ itens, vazio, sel = -1, escolher, papel }: { papel?: b
     const W = Math.max(x1 - x0, 1e-3), H = Math.max(y1 - y0, 1e-3), pad = Math.max(W, H) * 0.05; return { x0, y0, toda: [-pad, -H - pad, W + 2 * pad, H + 2 * pad] as Vista };
   }, [itens]);
   const chave = [lim.x0, lim.y0, ...lim.toda].join(), [vb, setVb] = useState<Vista>(lim.toda); // só reenquadra quando a extensão muda
-  useEffect(() => { setVb(lim.toda); }, [chave]); // eslint-disable-line
+  useEffect(() => { para(); setVb(lim.toda); }, [chave]); // eslint-disable-line
   const em = (x: number, y: number): [number, number] => { const p = new DOMPoint(x, y).matrixTransform(svg.current!.getScreenCTM()!.inverse()); return [p.x, p.y]; };
   const zoom = (k: number, c?: [number, number]) => setVb(v => { const q = c ?? [v[0] + v[2] / 2, v[1] + v[3] / 2]; return [q[0] - (q[0] - v[0]) * k, q[1] - (q[1] - v[1]) * k, v[2] * k, v[3] * k]; });
+  /** Vai até a vista pedida em passos curtos; mexer no desenho interrompe. */
+  const anda = useRef(0), atual = useRef(vb); atual.current = vb; const para = () => cancelAnimationFrame(anda.current); useEffect(() => para, []);
+  const ir = (b: Vista) => {
+    para(); if (semMovimento()) { setVb(b); return; } const a = atual.current, t0 = performance.now();
+    const passo = (t: number) => { const u = Math.min(1, Math.max(0, (t - t0) / 260)), k = 1 - (1 - u) ** 3; setVb(u === 1 ? b : b.map((q, i) => a[i] + (q - a[i]) * k) as Vista); if (u < 1) anda.current = requestAnimationFrame(passo); }; anda.current = requestAnimationFrame(passo);
+  };
+  const perto = (k: number) => { const v = atual.current; ir([v[0] + v[2] * (1 - k) / 2, v[1] + v[3] * (1 - k) / 2, v[2] * k, v[3] * k]); };
   const tem = !!itens?.length;
-  useEffect(() => { const s = svg.current; if (!s) return; const f = (e: WheelEvent) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, em(e.clientX, e.clientY)); }; s.addEventListener('wheel', f, { passive: false }); return () => s.removeEventListener('wheel', f); }, [tem]);
+  useEffect(() => { const s = svg.current; if (!s) return; const f = (e: WheelEvent) => { e.preventDefault(); para(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, em(e.clientX, e.clientY)); }; s.addEventListener('wheel', f, { passive: false }); return () => s.removeEventListener('wheel', f); }, [tem]);
   const corpo = useMemo(() => {
     const X = (x: number) => +(x - lim.x0).toFixed(5), Y = (y: number) => +(lim.y0 - y).toFixed(5);
     return itens?.map((s, k) => {
+      if (s.fora) return null; // o quadro de vértices sai no DXF e na planta; aqui ele ficaria cortado
       if (s.pts) { const P = s.pts.map(p => X(p[0]) + ',' + Y(p[1])).join(' '), a = { points: P, fill: 'none', stroke: s.cor, strokeWidth: s.w || 1, vectorEffect: 'non-scaling-stroke' as const }; return s.fechada ? <polygon key={k} {...a} /> : <polyline key={k} {...a} />; }
       if (s.texto != null) return <text key={k} transform={`translate(${X(s.x!)} ${Y(s.y!)}) rotate(${-(s.rot || 0)})`} fill={s.cor} fontSize={s.h! * 1.35} fontFamily="Arial, sans-serif" textAnchor={ANCORA[s.ha || 0]} y={s.va === 2 ? s.h! / 2 : s.va === 3 ? s.h : 0}>{s.texto}</text>;
       return s.i != null ? <circle key={k} data-i={s.i} className={s.i === sel ? 'on' : ''} cx={X(s.x!)} cy={Y(s.y!)} r={s.r} fill={s.cor} stroke="transparent" strokeWidth={14} vectorEffect="non-scaling-stroke" pointerEvents="all" style={{ cursor: 'pointer' }} onClick={() => pick.current?.(s.i!)} /> : <circle key={k} cx={X(s.x!)} cy={Y(s.y!)} r={s.r} fill={s.cor} />;
     });
   }, [itens, lim, sel]);
-  if (!tem) return <div className="cad"><p className="empty"><span>{vazio}</span></p></div>;
-  const desce = (e: PointerEvent<SVGSVGElement>) => { dedos.current.set(e.pointerId, [e.clientX, e.clientY]); pega.current = dedos.current.size > 1 ? null : em(e.clientX, e.clientY); if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId); }, solta = (e: PointerEvent<SVGSVGElement>) => { dedos.current.delete(e.pointerId); pega.current = null; };
+  if (!tem) return <>{children && <div className="barra">{children}</div>}<div className="cad"><p className="empty"><span>{vazio}</span></p></div></>;
+  const desce = (e: PointerEvent<SVGSVGElement>) => { para(); dedos.current.set(e.pointerId, [e.clientX, e.clientY]); pega.current = dedos.current.size > 1 ? null : em(e.clientX, e.clientY); if (e.target === e.currentTarget) e.currentTarget.setPointerCapture(e.pointerId); }, solta = (e: PointerEvent<SVGSVGElement>) => { dedos.current.delete(e.pointerId); pega.current = null; };
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const eu = dedos.current.get(e.pointerId), outro = eu && [...dedos.current].find(([k]) => k !== e.pointerId)?.[1];
-    if (eu && outro) { const d = (p: [number, number]) => Math.hypot(p[0] - outro[0], p[1] - outro[1]), novo: [number, number] = [e.clientX, e.clientY]; if (d(eu) > 10 && d(novo) > 10) zoom(d(eu) / d(novo), em((novo[0] + outro[0]) / 2, (novo[1] + outro[1]) / 2)); dedos.current.set(e.pointerId, novo); return; }
+    if (eu && outro) { const d = (p: [number, number]) => Math.hypot(p[0] - outro[0], p[1] - outro[1]), novo: [number, number] = [e.clientX, e.clientY]; const de = em((eu[0] + outro[0]) / 2, (eu[1] + outro[1]) / 2), ate = em((novo[0] + outro[0]) / 2, (novo[1] + outro[1]) / 2); if (d(eu) > 10 && d(novo) > 10) { zoom(d(eu) / d(novo), ate); setVb(v => [v[0] + de[0] - ate[0], v[1] + de[1] - ate[1], v[2], v[3]]); } dedos.current.set(e.pointerId, novo); return; }
     const a = pega.current; if (!a || !e.buttons) return; const p = em(e.clientX, e.clientY); setVb(v => [v[0] - p[0] + a[0], v[1] - p[1] + a[1], v[2], v[3]]); };
-  return <div className={'cad cheio' + (papel ? ' papel' : '')}>
+  return <><div className="barra">{children}<div className="tools"><button aria-label="Aproximar" onClick={() => perto(1 / 1.4)}>+</button><button aria-label="Afastar" onClick={() => perto(1.4)}>−</button><button onClick={() => ir(lim.toda)}>Enquadrar</button></div></div>
+  <div className={'cad cheio' + (papel ? ' papel' : '')}>
     <svg ref={svg} role="img" aria-label="Desenho do perímetro" viewBox={vb.join(' ')} onPointerDown={desce} onPointerMove={move} onPointerUp={solta} onPointerCancel={solta}>{corpo}</svg>
-    <div className="tools"><button aria-label="Aproximar" onClick={() => zoom(1 / 1.4)}>+</button><button aria-label="Afastar" onClick={() => zoom(1.4)}>−</button><button onClick={() => setVb(lim.toda)}>Enquadrar</button></div>
-  </div>;
+  </div></>;
 }

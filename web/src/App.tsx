@@ -7,7 +7,8 @@ import { Conferir } from './telas/Conferir';
 import { Conversor } from './telas/Conversor';
 import { Lote } from './telas/Lote';
 import { Icone, Protecao } from './telas/pecas';
-import { temaInicial, usarTema, type Tema } from './lib/tema';
+import { transicao } from './lib/movimento';
+import { guardarTema, seguirAparelho, temaInicial, usarTema, type Tema } from './lib/tema';
 
 const ABAS = [['conferir', 'Conferir documento'], ['lote', 'Vários arquivos'], ['kml', 'DXF e KML']] as const;
 type Aba = (typeof ABAS)[number][0];
@@ -16,12 +17,13 @@ usarTema(temaInicial()); // antes de desenhar, para não piscar
 
 export function App() {
   // Os documentos são objetos mutáveis (o motor preenche as coordenadas calculadas); "tocar" redesenha a tela.
-  const [, setVersao] = useState(0), tocar = useCallback(() => setVersao(v => v + 1), []);
+  const [versao, setVersao] = useState(0), tocar = useCallback(() => setVersao(v => v + 1), []);
   const [aba, setAba] = useState<Aba>('conferir'), [cfg, setCfg] = useState<Config>(CONFIG), [mapa, setMapa] = useState(false);
   const [avulso, setAvulso] = useState<Doc>(novoDoc), [aberto, setAberto] = useState<ItemLote | null>(null), [ocrLote, setOcrLote] = useState(false), [aviso, setAviso] = useState('');
   const itens = useRef<ItemLote[]>([]), rodando = useRef(false), ocr = useRef(false); ocr.current = ocrLote;
 
-  const [tema, setTema] = useState<Tema>(temaInicial); useEffect(() => usarTema(tema), [tema]);
+  const [tema, setTema] = useState<Tema>(temaInicial); useEffect(() => seguirAparelho(t => { usarTema(t); setTema(t); }), []);
+  const trocarTema = () => { const t = tema === 'claro' ? 'escuro' : 'claro'; guardarTema(t); transicao(() => { usarTema(t); setTema(t); }); };
   const docs = useRef<() => Doc[]>(() => []); docs.current = () => [avulso, ...itens.current.map(i => i.doc)];
   useEffect(() => {
     // arquivo solto fora da área marcada abriria no lugar do site; e fechar a aba perde a revisão
@@ -55,10 +57,10 @@ export function App() {
         {ABAS.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => setAba(id)}>{t}</button>)}
       </nav>
       <p className="lema">Conferência técnica de certidões e memoriais descritivos</p>
-      <button className="tema" onClick={() => setTema(tema === 'claro' ? 'escuro' : 'claro')}><Icone d={tema === 'claro' ? 'lua' : 'sol'} /><span>{tema === 'claro' ? 'Modo noturno' : 'Modo claro'}</span></button>
+      <button className="tema" onClick={trocarTema} aria-label={tema === 'claro' ? 'Modo noturno' : 'Modo claro'}><Icone key={tema} d={tema === 'claro' ? 'lua' : 'sol'} /><span>{tema === 'claro' ? 'Modo noturno' : 'Modo claro'}</span></button>
     </header>
     <main id="tela-conferir" role="tabpanel" aria-labelledby="aba-conferir" hidden={aba !== 'conferir'}>
-      <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={() => setMapa(true)} visivel={aba === 'conferir'}
+      <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} versao={versao} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={() => setMapa(true)} visivel={aba === 'conferir'}
         novo={d => { setAberto(null); setAvulso(d); }} item={aberto ? { nome: aberto.file.name, voltar: () => { setAberto(null); setAba('lote'); } } : null} /></Protecao>
     </main>
     <main id="tela-lote" role="tabpanel" aria-labelledby="aba-lote" hidden={aba !== 'lote'} className="batch">

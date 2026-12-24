@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { baixar, erro, zip } from '../lib/arquivos';
 import { temKml, trocarSistema, type Config } from '../lib/documento';
 import { kmzConferencia } from '../lib/earth';
+import { carregarZonas } from '../lib/zonas';
 import { montarLote, situacoes, type ItemLote, type Situacao } from '../lib/lote';
 import { Baixar, DOCS, Entrada, Marca, OpcoesDatum, OpcoesMalha, Soltar, Status, type Msg } from './pecas';
 
@@ -22,7 +23,7 @@ export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocu
   async function baixarZip() {
     setGera(true);
     try {
-      const d = new Date(), z = (x: number) => String(x).padStart(2, '0'), nome = 'Lote_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.zip';
+      await carregarZonas(); const d = new Date(), z = (x: number) => String(x).padStart(2, '0'), nome = 'Lote_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.zip';
       baixar(zip(await montarLote(S, cfg, { original: orig, planta: pl })), nome, 'application/zip'); setM({ t: nome + ' gerado com ' + vao + ' imóvel(is).' + (S.length > vao ? ' ' + (S.length - vao) + ' ficaram de fora; os motivos estão no RESUMO.csv.' : '') }); return true;
     } catch (e) { setM({ t: erro(e), ruim: true }); return false; } finally { setGera(false); }
   }

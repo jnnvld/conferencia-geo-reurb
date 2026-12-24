@@ -74,7 +74,7 @@ export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMa
           <Marca v={unir} set={v => { setUnir(v); setOk(false); }}>Unir linhas soltas em polígonos</Marca><Marca v={encher} set={setEncher}>Preencher polígonos fechados</Marca>
           {unir && <Status m={{ t: J.joined ? J.joined + ' polígono(s) formado(s) com linhas soltas; maior folga unida de ' + F(J.maxGap, 4) + ' m. Confira no desenho.' : 'Nenhum contorno fechado dentro da tolerância.' }} />}</>}
       </section>
-      <section className="block"><h2>Confirmar e baixar</h2>
+      <section className="block depois"><h2>Confirmar e baixar</h2>
         <p className={'hint' + (A.alerta ? ' need' : '')}>{A.nota}</p>
         <Marca v={ok && !A.problema} disabled={!!A.problema} set={setOk}><strong>Confirmo o sistema e a posição</strong></Marca>
         <div className="row">{kml

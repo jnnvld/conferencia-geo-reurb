@@ -4,6 +4,7 @@ Site que lê certidões de inteiro teor e memoriais descritivos (PDF, imagem ou 
 
 - Os documentos são lidos no próprio navegador e não são enviados a nenhum servidor.
 - Nada é exportado antes de o usuário revisar a tabela e confirmar o sistema de coordenadas.
+- Depois da primeira visita, os arquivos do site ficam guardados no navegador: ele abre mais rápido e também sem internet. O OCR e as grades são guardados no primeiro uso. Nenhum documento é guardado.
 - O mapa de fundo (OpenStreetMap) fica desligado até o usuário ligar.
 
 **Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.**

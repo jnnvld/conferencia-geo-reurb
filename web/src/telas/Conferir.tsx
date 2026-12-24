@@ -15,38 +15,42 @@ import { Duvidas, TrechoVertice } from './Duvidas';
 import { AVISO_EARTH, kmzConferencia } from '../lib/earth';
 import { garantirGrade } from '../lib/grades';
 import { lerArquivos } from '../lib/leitor';
-import { Desenho, formas } from './Desenho';
+import { Desenho, formas, type Forma } from './Desenho';
 import { Mapa, type DadosMapa } from './Mapa';
 import { Baixar, DOCS, Entrada, Icone, Marca, OpcoesMalha, Sistema, Soltar, Status, type Msg } from './pecas';
 
 const F = Geo.fmt, NADA: Msg = { t: '' };
 const numeroOuVazio = (s: string) => !s || numero(s) != null;
 let seq = 0; const ids = new WeakMap<object, number>(), idDe = (v: object) => { let i = ids.get(v); if (!i) ids.set(v, i = ++seq); return i; };
-interface Props { doc: Doc; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: boolean; ligarMapa: () => void; visivel: boolean }
+interface Props { doc: Doc; /** Muda a cada "tocar". */ versao: number; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: boolean; ligarMapa: () => void; visivel: boolean }
 
-export function Conferir({ doc, tocar, cfg, setCfg, novo, item, mapa, ligarMapa, visivel }: Props) {
+export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, ligarMapa, visivel }: Props) {
   const [st, setSt] = useState<Msg>(() => doc.ocr ? { t: 'Lido por OCR. Compare os números com o original.' } : NADA), [prog, setProg] = useState<number | null>(null), [pag, setPag] = useState(''), [ocr, setOcr] = useState(false);
   const [original, setOriginal] = useState(false), [sel, setSel] = useState(-1), [rev, setRev] = useState<Msg>(NADA), [exp, setExp] = useState<Msg>(NADA), [ver, setVer] = useState<'desenho' | 'planta'>('desenho');
   const txt = useRef<HTMLTextAreaElement>(null), tab = useRef<HTMLTableSectionElement>(null), quemRef = useRef<HTMLSpanElement>(null);
-  const set = (x: Partial<Config>) => setCfg({ ...cfg, ...x }), p = poligono(doc), L = doc.leitura;
+  const set = (x: Partial<Config>) => setCfg({ ...cfg, ...x }), p = poligono(doc), L = doc.leitura, [, digitou] = useState(0);
 
-  // o motor é rápido: recalcula a cada mudança da tela
+  const antes = useRef<{ chave: string; itens: Forma[] | null }>({ chave: '', itens: null });
+  // Recalcula quando o documento, os dados ou a configuração mudam; digitar no texto não muda a tabela já lida.
+  const { res, cn, falha, falhaPlanta, itens, zn, mp } = useMemo(() => {
   let res: Avaliacao | null = null, cn: Cena | null = null, falha = '', folhas: Folha[] | null = null, falhaPlanta = '';
   if (p) {
     res = avaliar(doc, p, cfg);
     if (res.check) { try { cn = cena(doc, p, res, cfg); } catch (e) { falha = erro(e); } if (ver === 'planta') try { folhas = planta(doc, p, res, cfg).sheets; } catch (e) { falhaPlanta = erro(e); } }
   }
   const alvo = ver === 'planta' ? folhas?.flatMap(f => f.items) : cn?.items, chave = alvo ? JSON.stringify(alvo) : '';
-  const itens = useMemo(() => (alvo ? formas(alvo, (cn ?? { layers: {} }).layers, ver === 'planta') : null), [chave]); // eslint-disable-line
+  const itens = !alvo ? null : chave === antes.current.chave ? antes.current.itens : formas(alvo, (cn ?? { layers: {} }).layers, ver === 'planta'); antes.current = { chave, itens };
   const zn = p && res?.check ? enquadrar(p.vertices, doc.crs) : null;
-  const impede = res?.findings.find(f => f.sev === 'Impeditiva')?.what;
-  const vazio = !p ? 'O desenho aparece aqui depois da leitura.' : (ver === 'planta' ? falhaPlanta : falha) || impede || 'Nada para mostrar.';
   let mp: DadosMapa | null = null;
   if (p && res?.check && Geo.isReady(doc.crs) && !Geo.isLocal(doc.crs)) try { const w = p.vertices.map(v => ({ nome: v.name, ...Geo.toWGS84(v.e, v.n, doc.crs) })); mp = { linhas: [{ pts: w.map(q => [q.lat, q.lon]), fechada: true }], pontos: w, zonas: zn?.zonas }; } catch { mp = null; }
+  return { res, cn, falha, falhaPlanta, itens, zn, mp };
+  }, [doc, versao, cfg, ver, p]); // eslint-disable-line
+  const impede = res?.findings.find(f => f.sev === 'Impeditiva')?.what;
+  const vazio = !p ? 'O desenho aparece aqui depois da leitura.' : (ver === 'planta' ? falhaPlanta : falha) || impede || 'Nada para mostrar.';
 
   useEffect(() => { if (!Geo.isLocal(doc.crs)) garantirGrade(doc.crs.datum).then(ok => { if (ok) { trocarSistema(doc, {}); tocar(); } }); }, [doc, doc.crs.datum]); // eslint-disable-line
 
-  useEffect(() => { carregarZonas().then(ok => { if (ok) tocar(); }); }, []); // eslint-disable-line
+  const temP = !!p; useEffect(() => { if (temP) carregarZonas().then(ok => { if (ok) tocar(); }); }, [temP]); // eslint-disable-line
 
   const parar = useRef<AbortController | null>(null), lendo = prog != null, mudou = mudouTexto(doc);
   /** Pergunta antes de jogar fora correções digitadas na tabela. */
@@ -74,6 +78,8 @@ export function Conferir({ doc, tocar, cfg, setCfg, novo, item, mapa, ligarMapa,
   const agir = (e: string | null, ok = '') => { setRev(e ? { t: e, ruim: true } : { t: ok }); if (!e) tocar(); return !e; };
   function marcarTabela(v: boolean) { if (!L) return; const q = cfg.quem.trim(), dv = divergencias(doc); if (v && mudou) { setRev({ t: 'O texto mudou depois da leitura. Use Ler coordenadas na etapa 1 antes de marcar a revisão.', ruim: true }); return; } if (v && dv.length) { setRev({ t: 'O OCR deixou dúvida em ' + dv.length + ' número(s) (' + [...new Set(dv.map(x => x.v.name))].slice(0, 6).join(', ') + '). Decida cada um em Dúvidas da leitura antes de marcar a revisão.', ruim: true }); return; } if (v && !q) { setRev({ t: 'Informe quem está conferindo antes de marcar a revisão.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return; } L.review.who = q; L.review.table = v; setRev(NADA); tocar(); }
 
+  const linhas = useMemo(() => p && res && p.vertices.map((v, i) => <Linha key={idDe(v)} v={v} duv={doc.ocr ? duvidas(doc, v).map(q => q.campo) : []} i={i} res={res} marcada={i === sel} focar={() => escolher(i)} gravar={(k, s) => comNome() && agir(editar(doc, cfg.quem, v, k, s))} apagar={() => { if (comNome() && agir(excluir(doc, cfg.quem, i))) setSel(-1); }} />), [doc, versao, cfg, sel, original, res, p]); // eslint-disable-line
+
   const porque = L && res ? travas(doc, res, !!cn) : [], livre = !!p && !porque.length, abertas = res?.findings.filter(f => f.sev === 'Saneável' || f.sev === 'Impeditiva').length ?? 0;
   function exportar(fn: () => string) { try { setExp({ t: fn() }); return true; } catch (e) { setExp({ t: erro(e), ruim: true }); return false; } }
   const nome = nomeArquivo(doc.titulo), feito = [!!p, !!L?.review.table, !!L?.review.crs, livre && !abertas, livre && !!exp.t && !exp.ruim], atual = feito.indexOf(false);
@@ -88,7 +94,7 @@ export function Conferir({ doc, tocar, cfg, setCfg, novo, item, mapa, ligarMapa,
         <div className="row"><label className="field grow">Páginas do PDF <input value={pag} placeholder="todas, ou 2-4, 7" onChange={e => setPag(e.target.value)} /></label><Marca v={ocr} set={setOcr}>Ler como imagem (OCR)</Marca></div>
         <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => { parar.current?.abort(); setSt({ t: 'Cancelando ao fim desta página…' }); }}>Cancelar</button></div>}
         <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(f => !/\.(txt|csv)$/i.test(f.name))} onClick={() => setOriginal(true)}>Original</button></div>
-        <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { mudarTexto(doc, e.target.value); tocar(); }} />
+        <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { const antes = L?.review.table; mudarTexto(doc, e.target.value); if (antes !== L?.review.table) tocar(); else digitou(n => n + 1); }} />
         {mudou && <p className="hint need" role="status">O texto mudou depois da leitura e a tabela ainda é a anterior. Use Ler coordenadas para atualizar.</p>}
         {original && <Original arquivos={doc.arquivos} />}
         <div className="row"><button className="primary" disabled={lendo} onClick={() => reler()}>Ler coordenadas</button><button disabled={lendo} onClick={trecho}>Ler só o trecho selecionado</button><button className="link" disabled={lendo} onClick={exemplo}>Usar exemplo</button></div>
@@ -103,9 +109,9 @@ export function Conferir({ doc, tocar, cfg, setCfg, novo, item, mapa, ligarMapa,
             {L.polygons.length > 1 && <label className="field">Perímetro <select value={doc.ring} onChange={e => { doc.ring = +e.target.value; setSel(-1); tocar(); }}>{L.polygons.map((q, i) => <option key={i} value={i}>{i + 1} ({q.vertices.length} vértices)</option>)}</select></label>}
             <button onClick={() => comNome() && agir(incluir(doc, cfg.quem), 'Vértice incluído no meio do último lado. Preencha as coordenadas do documento.')}>Incluir vértice</button>
           </div>
-          <div className="table-wrap"><table>
-            <thead><tr>{['Vértice', 'E (m)', 'N (m)', 'Azimute no documento', 'Calculado', 'Distância no documento', 'Calculada', 'Diferença (m)', 'Situação', 'Confrontante'].map(t => <th key={t}>{t}</th>)}<th><span className="sr">Ações</span></th></tr></thead>
-            <tbody ref={tab}>{p.vertices.map((v, i) => <Linha key={idDe(v)} v={v} duv={doc.ocr ? duvidas(doc, v).map(q => q.campo) : []} i={i} res={res} marcada={i === sel} focar={() => escolher(i)} gravar={(k, s) => comNome() && agir(editar(doc, cfg.quem, v, k, s))} apagar={() => { if (comNome() && agir(excluir(doc, cfg.quem, i))) setSel(-1); }} />)}</tbody>
+          <div className="table-wrap vertices"><table>
+            <thead><tr>{[['Vértice'], ['E (m)'], ['N (m)'], ['Azimute', 'doc. e calculado'], ['Distância', 'doc. e calculada'], ['Diferença', 'metros'], ['Situação'], ['Confrontante']].map(([t, s]) => <th key={t}>{t}{s && <small>{s}</small>}</th>)}<th><span className="sr">Ações</span></th></tr></thead>
+            <tbody ref={tab}>{linhas}</tbody>
           </table></div>
           <TrechoVertice doc={doc} v={p.vertices[sel]} />
           {!mudou && <Duvidas pode={comNome} doc={doc} p={p} quem={cfg.quem} tocar={tocar} ver={i => escolher(i, true)} />}
@@ -152,8 +158,9 @@ export function Conferir({ doc, tocar, cfg, setCfg, novo, item, mapa, ligarMapa,
       </>}
     </div>
     <aside className="side">
-      {p && <div className="seg lado" role="group" aria-label="O que mostrar"><button aria-pressed={ver === 'desenho'} onClick={() => setVer('desenho')}>Desenho</button><button aria-pressed={ver === 'planta'} onClick={() => setVer('planta')}>Planta em folha</button></div>}
-      <Desenho papel={ver === 'planta'} itens={itens} vazio={vazio} sel={sel} escolher={i => escolher(i, true)} />
+      <Desenho papel={ver === 'planta'} itens={itens} vazio={vazio} sel={sel} escolher={i => escolher(i, true)}>
+        {p && <div className="seg lado" role="group" aria-label="O que mostrar"><button aria-pressed={ver === 'desenho'} onClick={() => setVer('desenho')}>Desenho</button><button aria-pressed={ver === 'planta'} onClick={() => setVer('planta')}>Planta em folha</button></div>}
+      </Desenho>
       <Mapa dados={mp} ligado={mapa} ligar={ligarMapa} visivel={visivel} escolher={i => escolher(i, true)} />
     </aside></div>
   </>;
@@ -161,14 +168,14 @@ export function Conferir({ doc, tocar, cfg, setCfg, novo, item, mapa, ligarMapa,
 
 function Linha({ v, duv, i, res, marcada, focar, gravar, apagar }: { v: Vertice; duv: Campo[]; i: number; res: Avaliacao; marcada: boolean; focar: () => void; gravar: (k: Campo, s: string) => boolean; apagar: () => void }) {
   const r = res.check?.rows[i], st = r?.status ?? 'none';
-  const cel = (k: Campo, w: string) => {
+  const cel = (k: Campo, w: string, calculado?: string) => {
     const agora = mostrar(v, k), lido = v.read ? mostrar(v.read, k) : '', coord = k === 'e' || k === 'n', calc = v.derived && coord, mudou = !!v.read && !v.derived && lido !== agora && !(v.lat != null && coord);
-    return <td><Entrada valor={agora} className={w + (duv.includes(k) ? ' duvida' : '') + (calc ? ' derived' : mudou ? ' edited' : '')} title={calc ? 'Calculado por azimute e distância; não consta do documento' : mudou ? 'Valor lido: ' + (lido || 'vazio') : undefined} aria-label={ROTULO[k] + ', linha ' + (i + 1)} onFocus={focar} gravar={s => gravar(k, s)} /></td>;
+    return <td data-t={ROTULO[k]}><Entrada valor={agora} className={w + (duv.includes(k) ? ' duvida' : '') + (calc ? ' derived' : mudou ? ' edited' : '')} title={calc ? 'Calculado por azimute e distância; não consta do documento' : mudou ? 'Valor lido: ' + (lido || 'vazio') : undefined} aria-label={ROTULO[k] + ', linha ' + (i + 1)} onFocus={focar} gravar={s => gravar(k, s)} />{calculado && <small className="calc"><span className="sr">Calculado: </span>{calculado}</small>}</td>;
   };
   return <tr className={(st === 'fail' ? 'fail' : '') + (marcada ? ' sel' : '')}>
-    {cel('name', 'w-s')}{cel('e', 'w-n')}{cel('n', 'w-n')}{cel('az', 'w-s')}<td>{r ? Geo.dms(r.az) : ''}</td>{cel('dist', 'w-s')}<td>{r ? F(r.dist, 3) : ''}</td><td>{r?.dDist != null ? (r.dDist > 0 ? '+' : '') + F(r.dDist, 3) : ''}</td>
-    <td className={'txt ' + st}>{st === 'ok' ? 'Confere' : st === 'fail' ? 'Não confere' : 'Sem dados'}</td>{cel('conf', 'w-t')}
-    <td><button title="Excluir vértice" aria-label={'Excluir vértice ' + v.name} onClick={apagar}>×</button></td>
+    {cel('name', 'w-v')}{cel('e', 'w-n')}{cel('n', 'w-n')}{cel('az', 'w-s', r && Geo.dms(r.az))}{cel('dist', 'w-d', r && F(r.dist, 3))}<td data-t="Diferença">{r?.dDist != null ? (r.dDist > 0 ? '+' : '') + F(r.dDist, 3) : ''}</td>
+    <td data-t="Situação" className={'txt ' + st}>{st === 'ok' ? 'Confere' : st === 'fail' ? 'Não confere' : 'Sem dados'}</td>{cel('conf', 'w-t')}
+    <td className="tira"><button title="Excluir vértice" aria-label={'Excluir vértice ' + v.name} onClick={apagar}>×</button></td>
   </tr>;
 }
 
