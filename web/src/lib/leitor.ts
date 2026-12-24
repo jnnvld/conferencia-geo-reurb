@@ -64,19 +64,56 @@ async function textoDaPagina(page: PDFPageProxy) {
   });
   return s;
 }
+async function abrirLib() {
+  const [lib, trab] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.min.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
+  lib.GlobalWorkerOptions.workerSrc = trab.default; return lib;
+}
+const abrir = (lib: Awaited<ReturnType<typeof abrirLib>>, data: ArrayBuffer) => lib.getDocument({ data, cMapUrl: bib('pdf/cmaps/'), cMapPacked: true, standardFontDataUrl: bib('pdf/standard_fonts/'), wasmUrl: bib('pdf/wasm/'), iccUrl: bib('pdf/iccs/') });
+/** Cobre de branco o texto em pé na margem (assinatura digital), que o OCR misturaria às linhas do documento. */
+async function apagarCarimbo(page: PDFPageProxy, vp: ReturnType<PDFPageProxy['getViewport']>, c: HTMLCanvasElement) {
+  const x = c.getContext('2d')!; x.fillStyle = '#fff';
+  (await page.getTextContent()).items.forEach(i => {
+    if (!('str' in i) || !i.str.trim() || !i.width) return; const [a, b, , , e, f] = i.transform as number[], h = Math.hypot(a, b); if (Math.abs(b) < 0.9 * h) return;
+    const s = Math.sign(b), p = vp.convertToViewportPoint(e - s * h, f), q = vp.convertToViewportPoint(e + s * h * 0.3, f + s * i.width); x.fillRect(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+  });
+}
+/** Páginas do PDF como imagem, para mostrar o original em qualquer aparelho (no Android o navegador não abre PDF dentro do site). */
+export async function verPdf(file: File, pagina: (b: Blob, n: number, total: number) => void, sinal: AbortSignal) {
+  const lib = await abrirLib(), tarefa = abrir(lib, await file.arrayBuffer());
+  try {
+    const pdf = await tarefa.promise;
+    for (let n = 1; n <= pdf.numPages && !sinal.aborted; n++) {
+      const page = await pdf.getPage(n), b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1600 / b.width) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      await page.render({ canvas: c, viewport: vp }).promise; page.cleanup(); const im = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', 0.85)); if (im && !sinal.aborted) pagina(im, n, pdf.numPages);
+    }
+  } finally { await tarefa.destroy(); }
+}
+/** Página digitalizada: uma imagem cobre boa parte dela. O texto que houver é só carimbo de assinatura ou protocolo. */
+async function digitalizada(page: PDFPageProxy, OPS: Record<string, number>): Promise<boolean> {
+  const l = await page.getOperatorList(), v = page.getViewport({ scale: 1 }), pilha: number[][] = []; let m = [1, 0, 0, 1, 0, 0];
+  const vezes = (a: number[], b: number[]) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  const imagens = [OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject];
+  for (let i = 0; i < l.fnArray.length; i++) {
+    const f = l.fnArray[i], x = l.argsArray[i];
+    if (f === OPS.save) pilha.push(m); else if (f === OPS.restore) m = pilha.pop() ?? m;
+    else if (f === OPS.transform) m = vezes(m, Array.from(x as number[]));
+    else if (f === OPS.paintFormXObjectBegin) { pilha.push(m); if (x?.[0]) m = vezes(m, Array.from(x[0] as number[])); } else if (f === OPS.paintFormXObjectEnd) m = pilha.pop() ?? m;
+    else if (imagens.includes(f) && Math.abs(m[0] * m[3] - m[1] * m[2]) > 0.35 * v.width * v.height) return true;
+  }
+  return false;
+}
 async function lerPdf(file: File, o: Opcoes, aviso: Aviso): Promise<Parte> {
-  const [lib, trab] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.min.mjs'),import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
-  lib.GlobalWorkerOptions.workerSrc = trab.default;
-  const tarefa = lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: bib('pdf/cmaps/'), cMapPacked: true, standardFontDataUrl: bib('pdf/standard_fonts/'), wasmUrl: bib('pdf/wasm/'), iccUrl: bib('pdf/iccs/') });
+  const lib = await abrirLib(), tarefa = abrir(lib, await file.arrayBuffer());
   try {
     const pdf = await tarefa.promise.catch(e => { throw new Error(e?.name === 'PasswordException' ? 'O PDF tem senha. Remova a senha e tente de novo.' : 'Não foi possível abrir o PDF: ' + (e?.message || e)); });
     const lista = paginas(o.pages, pdf.numPages), out: Parte[] = [];
     for (let k = 0; k < lista.length; k++) {
       seguir(o); const page = await pdf.getPage(lista[k]), msg = 'Página ' + lista[k] + ' de ' + pdf.numPages; aviso(k / lista.length, msg);
       const s = o.forceOcr ? '' : await textoDaPagina(page);
-      if ((s.match(/[A-Za-zÀ-ú0-9]/g) || []).length < 80) {
+      const letras = (s.match(/[A-Za-zÀ-ú0-9]/g) || []).length;
+      if (letras < 80 || (letras < 1200 && await digitalizada(page, lib.OPS as unknown as Record<string, number>))) {
         const b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(4, 2500 / Math.min(b.width, b.height)) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-        await page.render({ canvas: c, viewport: vp }).promise;
+        await page.render({ canvas: c, viewport: vp }).promise; await apagarCarimbo(page, vp, c);
         out.push(await ocr(c, (p, carr) => aviso((k + p) / lista.length, carr ? 'Carregando o OCR' : msg + ', lendo a imagem duas vezes')));
       } else out.push(soTexto(s));
     }

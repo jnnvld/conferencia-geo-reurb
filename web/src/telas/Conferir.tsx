@@ -14,7 +14,7 @@ import { AVISO_ZONAS, carregarZonas, enquadrar, FONTE_ZONAS, textoZonas, type En
 import { Duvidas, TrechoVertice } from './Duvidas';
 import { AVISO_EARTH, kmzConferencia } from '../lib/earth';
 import { garantirGrade } from '../lib/grades';
-import { lerArquivos } from '../lib/leitor';
+import { lerArquivos, verPdf } from '../lib/leitor';
 import { Desenho, formas, type Forma } from './Desenho';
 import { Mapa, type DadosMapa } from './Mapa';
 import { Baixar, DOCS, Entrada, Icone, Marca, OpcoesMalha, Sistema, Soltar, Status, type Msg } from './pecas';
@@ -59,10 +59,10 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   /** Toda correção guarda quem a fez. */
   const comNome = () => { if (cfg.quem.trim()) return true; setRev({ t: 'Informe quem está conferindo antes de corrigir. O nome fica registrado em cada correção.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return false; };
   function aposLer(d: Doc, e: string | null, ok: Msg) { setSel(-1); setRev(NADA); setExp(NADA); setSt(e ? { t: e, ruim: true } : ok); if (d === doc) tocar(); else novo(d); }
-  async function receber(files: File[]) {
+  async function receber(files: File[], comOcr = ocr) {
     if (lendo || (!item && !segue('Abrir outro documento'))) return; const ac = parar.current = new AbortController(); setProg(0);
     try {
-      const r = await lerArquivos(files, { pages: pag, forceOcr: ocr, sinal: ac.signal }, (q, m) => { setProg(q); setSt({ t: ac.signal.aborted ? 'Cancelando ao fim desta página…' : m + '…' }); }), m = lerDados(r.text);
+      const r = await lerArquivos(files, { pages: pag, forceOcr: comOcr, sinal: ac.signal }, (q, m) => { setProg(q); setSt({ t: ac.signal.aborted ? 'Cancelando ao fim desta página…' : m + '…' }); }), m = lerDados(r.text);
       const d = novoDoc({ arquivo: files.map(f => f.name).join(', '), arquivos: files, texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: files[0].name.replace(/\.[^.]+$/, '').toUpperCase() }); Object.assign(d.dados, m);
       setOriginal(false); aposLer(d, ler(d), { t: r.ocrPages ? 'Lido por OCR em ' + r.ocrPages + ' página(s), confiança média de ' + Math.round(r.confidence ?? 0) + '%. Compare os números com o original.' : 'Texto extraído do arquivo.' });
     } catch (e) { setSt({ t: erro(e), ruim: true }); } finally { setProg(null); }
@@ -90,9 +90,10 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
       {item && <div className="block"><p className="hint">Conferindo <strong>{item.nome}</strong>. As correções valem para o lote.</p><button onClick={item.voltar}>Voltar ao lote</button></div>}
       <section className="block" id="s1">
         <h2>1. Enviar</h2>
-        <Soltar varios aceita={DOCS} titulo="Escolha ou solte a certidão ou o memorial" ajuda="PDF, PNG, JPG, WEBP, BMP, TXT ou CSV. Ou cole o texto abaixo." receber={receber} />
+        <Soltar varios aceita={DOCS} titulo="Escolha ou solte a certidão ou o memorial" ajuda="PDF, PNG, JPG, WEBP, BMP, TXT ou CSV. Ou cole o texto abaixo." receber={f => receber(f)} />
         <div className="row"><label className="field grow">Páginas do PDF <input value={pag} placeholder="todas, ou 2-4, 7" onChange={e => setPag(e.target.value)} /></label><Marca v={ocr} set={setOcr}>Ler como imagem (OCR)</Marca></div>
         <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => { parar.current?.abort(); setSt({ t: 'Cancelando ao fim desta página…' }); }}>Cancelar</button></div>}
+        {!p && !lendo && !doc.ocr && doc.arquivos.some(f => /\.pdf$/i.test(f.name)) && <div className="row"><button className="primary" onClick={() => { setOcr(true); receber(doc.arquivos, true); }}>Ler de novo como imagem (OCR)</button></div>}
         <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(f => !/\.(txt|csv)$/i.test(f.name))} onClick={() => setOriginal(true)}>Original</button></div>
         <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { const antes = L?.review.table; mudarTexto(doc, e.target.value); if (antes !== L?.review.table) tocar(); else digitou(n => n + 1); }} />
         {mudou && <p className="hint need" role="status">O texto mudou depois da leitura e a tabela ainda é a anterior. Use Ler coordenadas para atualizar.</p>}
@@ -180,12 +181,16 @@ function Linha({ v, duv, i, res, marcada, focar, gravar, apagar }: { v: Vertice;
 }
 
 function Original({ arquivos }: { arquivos: File[] }) {
-  const [urls, setUrls] = useState<{ u: string; n: string; pdf: boolean }[]>([]);
+  const [imgs, setImgs] = useState<{ u: string; n: string }[]>([]), [m, setM] = useState<Msg>(NADA), [perto, setPerto] = useState(false);
   useEffect(() => {
-    const l = arquivos.filter(f => !/\.(txt|csv)$/i.test(f.name)).map(f => { const pdf = /\.pdf$/i.test(f.name); return { u: URL.createObjectURL(pdf ? new Blob([f], { type: 'application/pdf' }) : f), n: f.name, pdf }; });
-    setUrls(l); return () => l.forEach(x => URL.revokeObjectURL(x.u));
+    const ac = new AbortController(), urls: string[] = [], por = (b: Blob, n: string) => { const u = URL.createObjectURL(b); urls.push(u); setImgs(l => [...l, { u, n }]); }; setImgs([]); setM({ t: 'Abrindo o original…' });
+    (async () => {
+      for (const f of arquivos) { if (ac.signal.aborted) return; if (/\.(txt|csv)$/i.test(f.name)) continue; if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') await verPdf(f, (b, n, t) => { por(b, f.name + ', página ' + n); setM({ t: n < t ? 'Abrindo página ' + (n + 1) + ' de ' + t + '…' : '' }); }, ac.signal); else por(f, f.name); }
+      if (!ac.signal.aborted) setM(NADA);
+    })().catch(e => { if (!ac.signal.aborted) setM({ t: 'Não foi possível mostrar o original: ' + erro(e), ruim: true }); });
+    return () => { ac.abort(); urls.forEach(u => URL.revokeObjectURL(u)); };
   }, [arquivos]);
-  return <div id="original">{urls.map(x => x.pdf ? <iframe key={x.u} src={x.u} title={'Original: ' + x.n} /> : <img key={x.u} src={x.u} alt={'Original: ' + x.n} />)}</div>;
+  return <><div className="row"><button aria-pressed={perto} onClick={() => setPerto(!perto)}>{perto ? 'Ajustar à largura' : 'Ampliar'}</button><Status m={m} /></div><div id="original" className={perto ? 'perto' : ''} tabIndex={0} aria-label="Documento original">{imgs.map(x => <img key={x.u} src={x.u} alt={'Original: ' + x.n} />)}</div></>;
 }
 
 function EtapaSistema({ doc, tocar }: { doc: Doc; tocar: () => void }) {

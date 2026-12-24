@@ -5,7 +5,9 @@ import { Geo } from './geo.js';
 function normalize(s) {
   return s.replace(/[º˚∘]/g, '°').replace(/[’‘´`′ʼ]/g, "'").replace(/[”“″„]/g, '"')
     .replace(/[\u00a0\u2000-\u200b\t\r\n]/g, ' ').replace(/[–—−]/g, '-').replace(/''/g, '" ')
-    .replace(/(\d)\*(?=\s?\d)/g, '$1°');
+    .replace(/(\d)\*(?=\s?\d)/g, '$1°')
+    // o OCR troca o zero de P0 pela letra O; só onde o contexto é de vértice
+    .replace(/(?<![A-Za-zÀ-ú0-9])([PMV])[Oo](?=\s*-\s*[PMVpmv]\d|,?\s+[EN]\s*[=:])/g, '$10').replace(/((?:\d\s*-\s*|at[ée]\s+[oa]\s+|partindo\s+d[oa]\s+|(?:ponto|v[ée]rtice|marco)\s+)[PMV])[Oo](?![A-Za-zÀ-ú0-9])/gi, '$10');
 }
 
 const NUM = "(?:\\d{1,3}(?:\\.\\s?\\d{3})+(?:,\\s?\\d+)?(?![\\d])|\\d+(?:[.,]\\d+)*)";
@@ -265,6 +267,27 @@ function buildRing(ring, legsAll, names, conf) {
   return out;
 }
 
+/* Descrição e coordenadas em blocos separados: "P1-P2 azimute ... distância ..." e, só no fim, a lista de coordenadas. */
+function linkByName(v, legs, t, commaDoc, notes) {
+  const ID = '([A-Z]{1,4}-?\\d{1,5}[A-Z]?)', key = s => s.replace(/[\s-]/g, '').toUpperCase(), n = v.length, F = Geo.fmt, num = s => parseNum(s, 'dist', commaDoc);
+  const at = s => { const l = v.map((x, i) => (!x.autoName && key(x.name) === key(s) ? i : -1)).filter(i => i >= 0); return l.length === 1 ? l[0] : -1; };
+  const from = (a, b) => { const i = at(a); return i >= 0 && at(b) === (i + 1) % n ? i : -1; }, to = b => { const i = at(b); return i < 0 ? -1 : (i + n - 1) % n; };
+  if (v.every(x => x.az == null && x.dist == null && !x.derived)) legs.forEach(l => {
+    const a = new RegExp(ID + '\\s*-\\s*' + ID + '[^0-9]{0,40}$', 'i').exec(t.slice(Math.max(0, l.s - 70), l.s)), b = new RegExp('^\\s*,?\\s*at[ée]\\s+(?:[oa]\\s+)?(?:(?:ponto|v[ée]rtice|marco)\\s+)?' + ID + '(?![0-9])', 'i').exec(t.slice(l.e, l.e + 50));
+    const i = a ? from(a[1], a[2]) : b ? to(b[1]) : -1; if (i >= 0 && v[i].az == null && v[i].dist == null) Object.assign(v[i], { az: l.az, dist: l.dist, legPos: [l.s, l.e] });
+  });
+  const reta = i => Geo.polar(v[i], v[(i + 1) % n]).dist, ok = i => i >= 0 && v[i].e != null && v[(i + 1) % n].e != null, lado = i => v[i].name + '–' + v[(i + 1) % n].name; let curvas = 0;
+  all(new RegExp(ID + '\\s*-\\s*' + ID + '\\s*,?\\s*(?:em\\s+)?curva[^0-9]{0,40}raio[^0-9]{0,12}(' + NUM + ')\\s*m?[^0-9]{0,40}(?:extens[ãa]o|desenvolvimento)[^0-9]{0,12}(' + NUM + ')', 'gi'), t).forEach(m => {
+    const i = from(m[1], m[2]), R = num(m[3]), L = num(m[4]); if (!ok(i) || !(R > 0) || !(L > 0) || L > 2 * Math.PI * R) return; curvas++;
+    const c = 2 * R * Math.sin(L / 2 / R), d = reta(i), bate = Math.abs(c - d) <= 0.05;
+    notes.push('O lado ' + lado(i) + ' é uma curva de raio ' + F(R, 2) + ' m e extensão ' + F(L, 2) + ' m. A corda correspondente é de ' + F(c, 2) + ' m e ' + (bate ? 'confere com' : 'NÃO confere com') + ' as coordenadas lidas (' + F(d, 2) + ' m). O lado é desenhado como reta, o que altera a área em cerca de ' + F(R * R / 2 * (L / R - Math.sin(L / R)), 2) + ' m².');
+  });
+  all(new RegExp('linha\\s+irregular[^0-9]{0,40}(' + NUM + ')\\s*m[^0-9;]{0,20}?at[ée]\\s+(?:[oa]\\s+)?' + ID, 'gi'), t).forEach(m => {
+    const i = to(m[2]); if (ok(i)) notes.push('O lado ' + lado(i) + ' é uma linha irregular de ' + F(num(m[1]), 2) + ' m, e o documento não traz os pontos intermediários. Aqui ele é desenhado como reta de ' + F(reta(i), 2) + ' m; por isso a área e o perímetro calculados não têm como coincidir com os do documento.');
+  });
+  return curvas;
+}
+
 /* ---------- CSV com cabeçalho ---------- */
 function splitCsv(line, sep) { const out = ['']; let q = false; for (const c of line) { if (c === '"') q = !q; else if (c === sep && !q) out.push(''); else out[out.length - 1] += c; } return out.map(s => s.trim()); }
 const COLS = [['name', /^(vertice|ponto|nome|marco|id|codigo|v)$/], ['e', /^(e|x|este|leste|coord\w* e|coord\w* x|utm e)$/], ['n', /^(n|y|norte|coord\w* n|coord\w* y|utm n)$/], ['lat', /^lat(itude)?$/], ['lon', /^lon(g|gitude)?$/], ['az', /^(az|azimute|rumo|azimute ou rumo)$/], ['dist', /^dist(ancia)?$/], ['conf', /^(confrontante|confrontacao|confrontacoes|divisa)$/]];
@@ -309,6 +332,7 @@ function parse(text) {
     const src = near.area ? near : whole;
     return { vertices: v, areaRes: src.areaRes, area: near.area || (rings.length === 1 || !i ? whole.area : null), perimeter: near.perimeter || (rings.length === 1 || !i ? whole.perimeter : null) };
   }).filter(Boolean);
+  const curvas = polygons.reduce((s, p) => s + linkByName(p.vertices, legs, t, commaDoc, notes), 0);
   const geographic = polygons.some(p => p.vertices.some(v => v.lat != null));
   if (geographic && !crs.zone) { const v = polygons[0].vertices.find(x => x.lon != null); crs.zone = Geo.zoneFromLon(v.lon); notes.push('Coordenadas geográficas: fuso ' + crs.zone + ' definido pela longitude.'); }
   if (geographic) crs.south = !polygons[0].vertices.some(v => v.lat > 0);
@@ -319,7 +343,7 @@ function parse(text) {
   if (partidos.length) notes.push(partidos.length + ' número(s) partido(s) em dois no texto (' + partidos.slice(0, 4).join('; ') + '). A tabela pode ter ficado só com o primeiro pedaço; confira no documento.');
   if (noCoords) notes.push('Nenhuma coordenada no texto: o perímetro foi montado só por azimutes e distâncias, a partir de (0, 0). Informe a coordenada do primeiro vértice para georreferenciar.');
   if (polygons.some(p => p.vertices.some(v => v.autoName))) notes.push('Há vértices sem nome reconhecido no documento; receberam nomes provisórios (P-01, P-02...).');
-  if (/\b(raio\s+(?:de|=)|desenvolvimento\s+(?:de|=)|em\s+curva)/i.test(t)) notes.push('O texto cita curva. Esta versão desenha o lado como reta; confira se a distância é a corda ou o desenvolvimento.');
+  if (!curvas && /\b(raio\s+(?:de|=)|desenvolvimento\s+(?:de|=)|em\s+curva)/i.test(t)) notes.push('O texto cita curva. Esta versão desenha o lado como reta; confira se a distância é a corda ou o desenvolvimento.');
   const nm = /norte\s+(magn[ée]tico|verdadeiro|geogr[áa]fico|d[ea]\s+quadr[íi]cula)|azimutes?\s+(magn[ée]ticos?|verdadeiros?|de\s+quadr[íi]cula|planos?)/i.exec(t), north = nm ? (nm[1] || nm[2]).toLowerCase() : null;
   if (polygons.length > 1) notes.push(polygons.length + ' perímetros encontrados. Escolha qual conferir.');
   return { polygons, crs, notes: crs.notes.concat(notes), noCoords, geographic, north, counts: { pairs: pairs.length, legs: legs.length } };

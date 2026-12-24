@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // No site montado, o navegador só aceita conexões com o próprio site e, se o usuário ligar, com o mapa do OpenStreetMap.
-const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self' blob:; form-action 'none'; base-uri 'none'";
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 
 // Gera o sw.js com a lista de arquivos desta versão. O nome dos caches muda quando o conteúdo muda.
 const guardar = () => ({ name: 'sw', apply: 'build', writeBundle({ dir }) { // depois de gravar: antes disso a lista ainda traz pedaços vazios que o Vite descarta

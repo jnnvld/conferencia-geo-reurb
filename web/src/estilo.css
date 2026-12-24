@@ -126,7 +126,8 @@ textarea{width:100%;height:220px;resize:vertical;margin-top:10px;font-size:14px;
 textarea.short{height:100px;margin-bottom:10px}
 #original{margin-top:10px;height:480px;overflow:auto;border:1px solid var(--borda);border-radius:7px;background:#fff}
 #original img{width:100%;display:block}
-#original iframe{width:100%;height:100%;border:0}
+#original img+img{border-top:6px solid var(--line)}
+#original.perto img{width:240%;max-width:none}
 details{margin-top:14px}
 summary{cursor:pointer;font-weight:600;margin-bottom:10px}
 summary:hover{color:var(--accent)}
