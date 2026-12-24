@@ -23,13 +23,28 @@ export function zip(files: Entrada[]): Blob {
   if (off + size > 0xFFFFFFFF || files.length > 65535) throw new Error('O lote passou de 4 GB. Divida em partes menores.');
   return new Blob([...parts, ...dir, rec([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [off, 4], [0, 2]])], { type: 'application/zip' });
 }
-export async function kmlDoKmz(buf: ArrayBuffer): Promise<string> {
-  const v = new DataView(buf), dec = new TextDecoder(); let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('KMZ inválido.');
-  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
-  for (let i = 0; i < n; i++) {
-    const m = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), name = dec.decode(new Uint8Array(buf, p + 46, nl)), at = v.getUint32(p + 42, true);
-    if (/\.kml$/i.test(name)) { const b = new Uint8Array(buf, at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), size); return dec.decode(m === 0 ? b : await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
-    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-  }
-  throw new Error('O KMZ não contém arquivo KML.');
+export interface NoZip { name: string; ler: () => Promise<Uint8Array<ArrayBuffer>> }
+/** Conteúdo de um ZIP (KMZ, Shapefile compactado, Word e planilhas). */
+export function abrirZip(buf: ArrayBuffer): NoZip[] {
+  const v = new DataView(buf), dec = new TextDecoder(), ruim = () => new Error('O arquivo compactado está incompleto ou corrompido.'); let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw ruim();
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true), out: NoZip[] = [];
+  try {
+    for (let i = 0; i < n; i++) {
+      if (v.getUint32(p, true) !== 0x02014b50) throw ruim();
+      const cifrado = v.getUint16(p + 8, true) & 1, m = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), name = dec.decode(new Uint8Array(buf, p + 46, nl)), at = v.getUint32(p + 42, true);
+      if (!name.endsWith('/')) out.push({ name, ler: async () => {
+        if (cifrado) throw new Error('O arquivo está protegido por senha. Envie uma cópia sem senha.'); if (m !== 0 && m !== 8) throw new Error('Tipo de compactação não aceito em ' + name + '.');
+        const b = new Uint8Array(buf, at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), size); if (m === 0) return b;
+        try { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); } catch { throw ruim(); }
+      } });
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+  } catch (x) { throw x instanceof RangeError ? ruim() : x; }
+  return out;
+}
+/** Texto em UTF-8, UTF-16 ou Windows-1252; o XML pode declarar a codificação. */
+export function decodificar(b: ArrayBuffer | Uint8Array<ArrayBuffer>): string {
+  const u = b instanceof Uint8Array ? b : new Uint8Array(b); if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder('utf-16le').decode(u); if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder('utf-16be').decode(u);
+  if (/^\s*<\?xml[^>]*encoding\s*=\s*["'](?:iso-8859-1|windows-1252|latin-?1)["']/i.test(new TextDecoder('latin1').decode(u.subarray(0, 200)))) return new TextDecoder('windows-1252').decode(u);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u); } catch { return new TextDecoder('windows-1252').decode(u); }
 }

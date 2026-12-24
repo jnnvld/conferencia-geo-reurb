@@ -92,13 +92,41 @@ export function editar(d: Doc, quem: string, v: Vertice, k: Campo, raw: string):
 }
 export function excluir(d: Doc, quem: string, i: number): string | null {
   const v = poligono(d)!.vertices; if (v.length <= 3) return 'O perímetro precisa de pelo menos 3 vértices.';
-  const nx = v[i + 1]; if (nx?.derived) nx.derived = false;
+  const nx = v[i + 1], an = v[(i + v.length - 1) % v.length]; if (nx?.derived) nx.derived = false; an.arco = null; an.irregular = null; // o lado anterior passa a ser outro
   registrar(d, quem, v[i], 'Vértice', 'E ' + F(v[i].e, 3) + ' N ' + F(v[i].n, 3), 'excluído'); v.splice(i, 1); return null;
 }
 export function incluir(d: Doc, quem: string): string | null {
   const v = poligono(d)!.vertices, a = v[v.length - 1], b = v[0]; if (a.e == null || b.e == null) return 'Confirme antes o sistema de coordenadas.';
   const p: Vertice = { name: 'Novo', e: (a.e + b.e) / 2, n: (a.n + b.n) / 2, lat: null, lon: null, h: null, derived: false, az: null, dist: null, conf: a.conf, pos: null, read: {} };
-  v.push(p); registrar(d, quem, p, 'Vértice', 'não consta da leitura', 'incluído no meio do último lado'); return null;
+  a.arco = null; v.push(p); registrar(d, quem, p, 'Vértice', 'não consta da leitura', 'incluído no meio do último lado'); return null;
+}
+const descArco = (v: Vertice) => (v.arco ? 'raio ' + F(v.arco.raio, 2) + ' m, ' + (v.arco.esq == null ? 'lado não informado' : v.arco.esq ? 'à esquerda' : 'à direita') + (v.dist != null ? ', desenvolvimento ' + F(v.dist, 2) + ' m' : '') : 'reta');
+/** Define (ou retira, com null) a curva do lado que começa no vértice. */
+export function curvar(d: Doc, quem: string, i: number, x: { raio: string; dist: string; esq: boolean | null } | null): string | null {
+  const v = poligono(d)!.vertices, p = v[i], antes = descArco(p), lado = p.name + '–' + v[(i + 1) % v.length].name;
+  if (!x) { p.arco = null; registrar(d, quem, p, 'Curva', antes, 'reta'); return null; }
+  const R = numero(x.raio), L = x.dist.trim() ? numero(x.dist) : null; if (!R) return 'Informe o raio da curva em metros, por exemplo 50,00.'; if (x.dist.trim() && !L) return 'O desenvolvimento não é um número válido.'; if (L && L > 2 * Math.PI * R) return 'O desenvolvimento é maior que a volta inteira do círculo. Confira o raio.';
+  const c = Geo.polar(p, v[(i + 1) % v.length]).dist; if (isFinite(c) && c > 2 * R + 0.05) return 'O lado ' + lado + ' tem ' + F(c, 2) + ' m em linha reta, mais que o diâmetro. Com esse raio a curva não fecha.';
+  p.arco = { raio: R, esq: x.esq }; if (L) p.dist = L; registrar(d, quem, p, 'Curva', antes, descArco(p)); return null;
+}
+export function ladoDaCurva(d: Doc, quem: string, i: number, esq: boolean | null) { const p = poligono(d)!.vertices[i], antes = descArco(p); p.arco = { raio: p.arco!.raio, esq }; registrar(d, quem, p, 'Curva', antes, descArco(p)); }
+/** Pontos digitados, um por linha: "nome; E; N", "E N" ou "E=...; N=...". */
+export function lerPontos(t: string): { name: string; e: number; n: number }[] {
+  return t.split('\n').map(l => l.trim()).filter(Boolean).flatMap((l, k) => {
+    const N = /\d[\d.,]*\d|\d/g, val = (s: string) => Parser.parseNum(s, 'coord', /,\d+$/.test(s)), por = (r: string) => new RegExp('(?:^|[^A-Za-z])' + r + '\\s*[=:]?\\s*(\\d[\\d.,]*\\d)', 'i').exec(l)?.[1], E = por('[EX]'), Y = por('[NY]'); let name = /^([A-Za-zÀ-ú]{1,4}[-. ]?\d{1,5}[A-Za-z]?)(?=[\s;,:=]|$)/.exec(l)?.[1] ?? '';
+    if (E && Y) return [{ name, e: val(E), n: val(Y) }]; let q = (name ? l.slice(name.length) : l).split(/[;\t]|\s+/).map(s => s.replace(/^[,.]+|[,.]+$|m$/g, '')).filter(s => /\d/.test(s)).flatMap(s => s.match(N) ?? []); if (q.length === 3 && !name && /^\d{1,5}$/.test(q[0])) { name = q[0]; q = q.slice(1); }
+    if (q.length < 2) { if (!/\d/.test(l) || (!k && /[A-Za-z]/.test(l))) return []; throw new Error('Não foi possível ler as coordenadas da linha "' + l.slice(0, 50) + '". Use, por exemplo, 576.050,123; 8.614.700,250.'); }
+    let [e, n] = q.slice(0, 2).map(val); if (e >= 1e6 && n < 1e6) [e, n] = [n, e]; if (!isFinite(e) || !isFinite(n)) throw new Error('Não foi possível ler as coordenadas da linha "' + l.slice(0, 50) + '".'); return [{ name, e, n }];
+  });
+}
+/** Põe os pontos entre o vértice i e o seguinte. Devolve o comprimento novo do trecho. */
+export function completar(d: Doc, quem: string, i: number, pts: { name: string; e: number; n: number }[]): string {
+  const v = poligono(d)!.vertices, a = v[i], b = v[(i + 1) % v.length], perto = (p: { e: number; n: number }, q: Vertice) => Geo.polar(p, q).dist < 0.05, reta = Geo.polar(a, b).dist; let l = pts.slice(); if (!l.length) throw new Error('Informe ao menos um ponto.');
+  if (Geo.polar(l[0], a).dist + Geo.polar(l[l.length - 1], b).dist > Geo.polar(l[0], b).dist + Geo.polar(l[l.length - 1], a).dist) l.reverse(); l = l.filter(p => !perto(p, a) && !perto(p, b)); if (!l.length) throw new Error('Os pontos informados são os próprios vértices do lado.');
+  const longe = l.find(p => Math.min(Geo.polar(p, a).dist, Geo.polar(p, b).dist) > Math.max(1000, reta * 5)); if (longe) throw new Error('Há ponto a mais de ' + F(Math.max(1000, reta * 5), 0) + ' m do lado. Confira as coordenadas e o sistema.');
+  const usados = new Set(v.map(x => x.name)), dito = a.irregular, novos = l.map((p, k): Vertice => { let name = p.name && !usados.has(p.name) ? p.name : a.name + '.' + (k + 1); while (usados.has(name)) name += 'A'; usados.add(name); return { name, e: p.e, n: p.n, lat: null, lon: null, h: null, derived: false, az: null, dist: null, conf: a.conf, pos: null, read: {} }; });
+  if (b.derived) b.derived = false; a.arco = null; a.irregular = null; a.az = a.dist = null; v.splice(i + 1, 0, ...novos); registrar(d, quem, a, 'Lado ' + a.name + '–' + b.name, 'sem pontos intermediários', novos.length + ' ponto(s) incluído(s)');
+  const s = [a, ...novos, b], tot = s.slice(1).reduce((t, p, k) => t + Geo.polar(s[k], p).dist, 0); return novos.length + ' ponto(s) incluído(s). O trecho passou a ter ' + F(tot, 2) + ' m' + (dito ? '; o documento diz ' + F(dito, 2) + ' m (diferença de ' + F(tot - dito, 2) + ' m).' : '.');
 }
 export function aplicar(d: Doc, quem: string, x: Ajuste) {
   const v = poligono(d)!.vertices;

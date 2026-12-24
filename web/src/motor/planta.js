@@ -18,14 +18,14 @@ export function montarPlanta(v, crs, o) {
   const inner = { x0: 25, x1: W - mg, y0: mg, y1: H - mg }, px = inner.x1 - PW, dw = px - inner.x0;
   // tabela de coordenadas sob o desenho
   const HEAD = ['Vértice', 'E (m)', 'N (m)', 'Azimute', 'Dist. (m)'].concat(local ? [] : ['Fator K', 'Latitude', 'Longitude'], ['Confrontante']);
-  const rows = v.map((p, i) => { const c = o.rows[i], g = local ? null : Geo.toGeo(p.e, p.n, crs); return [p.name, F(p.e, 3), F(p.n, 3), Geo.dms(p.az ?? c.az), F(p.dist ?? c.dist, 2)].concat(local ? [] : [F(Geo.kAndConvergence(p.e, p.n, crs).k, 8), F(g.lat, 8), F(g.lon, 8)], [p.conf || '']); });
+  const rows = v.map((p, i) => { const c = o.rows[i], g = local ? null : Geo.toGeo(p.e, p.n, crs); return [p.name, F(p.e, 3), F(p.n, 3), Geo.dms(p.az ?? c.az), F(p.dist ?? c.dist, 2) + (p.arco ? ' (curva R=' + F(p.arco.raio, 2) + ')' : '')].concat(local ? [] : [F(Geo.kAndConvergence(p.e, p.n, crs).k, 8), F(g.lat, 8), F(g.lon, 8)], [p.conf || '']); });
   const th = 1.7, rh = 3.6, cw = HEAD.map((t, j) => Math.max(...[t].concat(rows.map(r => r[j])).map(s => textWidth(s, th))) + 2.4), fixed = cw.slice(0, -1).reduce((a, b) => a + b, 0);
   cw[cw.length - 1] = Math.max(16, Math.min(cw[cw.length - 1], dw - 4 - fixed)); const tw = Math.min(fixed + cw[cw.length - 1], dw - 4);
   const maxRows = Math.max(3, Math.floor((inner.y1 - inner.y0) * 0.3 / rh) - 2), first = rows.length <= maxRows ? rows : []; // se não couber inteira, vai para folhas próprias
   const tableH = first.length ? (first.length + 1) * rh + 6 : 0, pad = o.geoGrid ? 10 : 6.5;
   const box = { x0: inner.x0 + pad, x1: px - pad, y0: inner.y0 + tableH + pad, y1: inner.y1 - pad };
   // escala
-  const b = Cad.bbox(v), ratio = q => Math.max((b.x1 - b.x0) / (box.x1 - box.x0 - q), (b.y1 - b.y0) / (box.y1 - box.y0 - q)) * 1000, need = ratio(24), fit = ratio(0);
+  const b = Cad.bbox(Geo.densify(v, 0.05)), ratio = q => Math.max((b.x1 - b.x0) / (box.x1 - box.x0 - q), (b.y1 - b.y0) / (box.y1 - box.y0 - q)) * 1000, need = ratio(24), fit = ratio(0);
   const scale = o.scale || SCALES.find(s => s >= need); if (!scale) throw new Error('O perímetro é grande demais para as escalas disponíveis. Use uma folha maior.');
   if (scale < fit) throw new Error('Na escala 1:' + F(scale, 0) + ' o perímetro não cabe na folha ' + o.folha + '. Use 1:' + F(SCALES.find(s => s >= fit) || Math.ceil(fit), 0) + ' ou uma folha maior.');
   const m = scale / 1000, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, ox = cx - (box.x0 + box.x1) / 2 * m, oy = cy - (box.y0 + box.y1) / 2 * m;

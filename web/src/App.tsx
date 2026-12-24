@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { CONFIG, lerDados, ler, novoDoc, type Config, type Doc } from './lib/documento';
 import { erro } from './lib/arquivos';
 import { lerArquivos } from './lib/leitor';
+import { ehAnexo } from './lib/vetores';
 import type { ItemLote } from './lib/lote';
 import { Conferir } from './telas/Conferir';
 import { Conversor } from './telas/Conversor';
@@ -10,7 +11,7 @@ import { Icone, Protecao } from './telas/pecas';
 import { transicao } from './lib/movimento';
 import { guardarTema, seguirAparelho, temaInicial, usarTema, type Tema } from './lib/tema';
 
-const ABAS = [['conferir', 'Conferir documento'], ['lote', 'Vários arquivos'], ['kml', 'DXF e KML']] as const;
+const ABAS = [['conferir', 'Conferir documento'], ['lote', 'Vários arquivos'], ['kml', 'Converter arquivos']] as const;
 type Aba = (typeof ABAS)[number][0];
 let proximo = 1;
 usarTema(temaInicial()); // antes de desenhar, para não piscar
@@ -33,13 +34,14 @@ export function App() {
     return () => { window.removeEventListener('dragover', solto); window.removeEventListener('drop', solto); window.removeEventListener('beforeunload', sair); };
   }, []);
 
-  async function adicionar(files: File[]) {
-    files.forEach(file => itens.current.push({ id: proximo++, file, estado: 'fila', msg: '', doc: novoDoc({ arquivo: file.name, arquivos: [file] }), forcar: false }));
+  async function adicionar(todos: File[]) {
+    const base = (f: File) => f.name.replace(/\.[^.]+$/, '').toLowerCase(), temShp = (f: File) => todos.some(s => /\.shp$/i.test(s.name) && base(s) === base(f)); // .dbf e .prj entram junto com o .shp deles
+    todos.filter(f => !(ehAnexo(f) && temShp(f))).forEach(file => itens.current.push({ id: proximo++, file, estado: 'fila', msg: '', doc: novoDoc({ arquivo: file.name, arquivos: /\.shp$/i.test(file.name) ? [file, ...todos.filter(f => ehAnexo(f) && base(f) === base(file))] : [file] }), forcar: false }));
     tocar(); if (rodando.current) return; rodando.current = true; let it: ItemLote | undefined;
     while ((it = itens.current.find(i => i.estado === 'fila'))) {
       const x = it; x.estado = 'lendo'; tocar();
       try {
-        const r = await lerArquivos([x.file], { pages: '', forceOcr: ocr.current }, (p, m) => setAviso(x.file.name + ': ' + m + ' (' + Math.round(p * 100) + '%)')), m = lerDados(r.text), nome = m.imovel || x.file.name.replace(/\.[^.]+$/, '');
+        const r = await lerArquivos(x.doc.arquivos, { pages: '', forceOcr: ocr.current }, (p, m) => setAviso(x.file.name + ': ' + m + ' (' + Math.round(p * 100) + '%)')), m = lerDados(r.text), nome = m.imovel || x.file.name.replace(/\.[^.]+$/, '');
         Object.assign(x.doc, { texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: nome, dados: { ...x.doc.dados, matricula: m.matricula, imovel: nome } }); ler(x.doc); x.estado = 'lido';
       } catch (e) { x.estado = 'erro'; x.msg = erro(e); }
       tocar();

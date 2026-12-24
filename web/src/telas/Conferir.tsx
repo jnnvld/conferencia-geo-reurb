@@ -14,12 +14,18 @@ import { AVISO_ZONAS, carregarZonas, enquadrar, FONTE_ZONAS, textoZonas, type En
 import { Duvidas, TrechoVertice } from './Duvidas';
 import { AVISO_EARTH, kmzConferencia } from '../lib/earth';
 import { garantirGrade } from '../lib/grades';
+import { formasDe, geojson, landxml, tabela, zipShapefile } from '../lib/saidas';
+import { pendenciasMemorial, zipMemorial } from '../lib/memorial';
+import { Lados } from './Lados';
+import { ehVetor } from '../lib/vetores';
 import { lerArquivos, verPdf } from '../lib/leitor';
 import { Desenho, formas, type Forma } from './Desenho';
 import { Mapa, type DadosMapa } from './Mapa';
 import { Baixar, DOCS, Entrada, Icone, Marca, OpcoesMalha, Sistema, Soltar, Status, type Msg } from './pecas';
 
 const F = Geo.fmt, NADA: Msg = { t: '' };
+/** Só PDF e imagem têm o que mostrar; os demais aparecem no texto e no desenho. */
+const temOriginal = (f: File) => /\.(pdf|png|jpe?g|webp|bmp)$/i.test(f.name) || f.type === 'application/pdf' || (f.type.startsWith('image/') && !ehVetor(f)); // o navegador chama DXF de imagem
 const numeroOuVazio = (s: string) => !s || numero(s) != null;
 let seq = 0; const ids = new WeakMap<object, number>(), idDe = (v: object) => { let i = ids.get(v); if (!i) ids.set(v, i = ++seq); return i; };
 interface Props { doc: Doc; /** Muda a cada "tocar". */ versao: number; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: boolean; ligarMapa: () => void; visivel: boolean }
@@ -42,7 +48,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   const itens = !alvo ? null : chave === antes.current.chave ? antes.current.itens : formas(alvo, (cn ?? { layers: {} }).layers, ver === 'planta'); antes.current = { chave, itens };
   const zn = p && res?.check ? enquadrar(p.vertices, doc.crs) : null;
   let mp: DadosMapa | null = null;
-  if (p && res?.check && Geo.isReady(doc.crs) && !Geo.isLocal(doc.crs)) try { const w = p.vertices.map(v => ({ nome: v.name, ...Geo.toWGS84(v.e, v.n, doc.crs) })); mp = { linhas: [{ pts: w.map(q => [q.lat, q.lon]), fechada: true }], pontos: w, zonas: zn?.zonas }; } catch { mp = null; }
+  if (p && res?.check && Geo.isReady(doc.crs) && !Geo.isLocal(doc.crs)) try { const w = p.vertices.map(v => ({ nome: v.name, ...Geo.toWGS84(v.e, v.n, doc.crs) })); mp = { linhas: [{ pts: Geo.densify(p.vertices).map(v => { const q = Geo.toWGS84(v.e, v.n, doc.crs); return [q.lat, q.lon]; }), fechada: true }], pontos: w, zonas: zn?.zonas }; } catch { mp = null; }
   return { res, cn, falha, falhaPlanta, itens, zn, mp };
   }, [doc, versao, cfg, ver, p]); // eslint-disable-line
   const impede = res?.findings.find(f => f.sev === 'Impeditiva')?.what;
@@ -64,7 +70,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
     try {
       const r = await lerArquivos(files, { pages: pag, forceOcr: comOcr, sinal: ac.signal }, (q, m) => { setProg(q); setSt({ t: ac.signal.aborted ? 'Cancelando ao fim desta página…' : m + '…' }); }), m = lerDados(r.text);
       const d = novoDoc({ arquivo: files.map(f => f.name).join(', '), arquivos: files, texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: files[0].name.replace(/\.[^.]+$/, '').toUpperCase() }); Object.assign(d.dados, m);
-      setOriginal(false); aposLer(d, ler(d), { t: r.ocrPages ? 'Lido por OCR em ' + r.ocrPages + ' página(s), confiança média de ' + Math.round(r.confidence ?? 0) + '%. Compare os números com o original.' : 'Texto extraído do arquivo.' });
+      setOriginal(false); aposLer(d, ler(d), { t: r.ocrPages ? 'Lido por OCR em ' + r.ocrPages + ' página(s), confiança média de ' + Math.round(r.confidence ?? 0) + '%. Compare os números com o original.' : files.some(ehVetor) ? 'Desenho lido. Os vértices estão na tabela da etapa 2.' : 'Texto extraído do arquivo.' });
     } catch (e) { setSt({ t: erro(e), ruim: true }); } finally { setProg(null); }
   }
   function trecho() { const t = txt.current; if (!t || t.selectionEnd - t.selectionStart < 40) { setSt({ t: 'Selecione no texto o trecho com a descrição do perímetro.', ruim: true }); return; } reler(t.selectionStart, t.selectionEnd, { t: 'Lido só o trecho selecionado.' }); }
@@ -82,7 +88,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
 
   const porque = L && res ? travas(doc, res, !!cn) : [], livre = !!p && !porque.length, abertas = res?.findings.filter(f => f.sev === 'Saneável' || f.sev === 'Impeditiva').length ?? 0;
   function exportar(fn: () => string) { try { setExp({ t: fn() }); return true; } catch (e) { setExp({ t: erro(e), ruim: true }); return false; } }
-  const nome = nomeArquivo(doc.titulo), feito = [!!p, !!L?.review.table, !!L?.review.crs, livre && !abertas, livre && !!exp.t && !exp.ruim], atual = feito.indexOf(false);
+  const nome = nomeArquivo(doc.titulo), tituloDoc = doc.titulo.trim() || 'Perímetro', feito = [!!p, !!L?.review.table, !!L?.review.crs, livre && !abertas, livre && !!exp.t && !exp.ruim], atual = feito.indexOf(false);
 
   return <>
     <nav className="steps" aria-label="Etapas"><ol>{['Enviar', 'Revisar leitura', 'Confirmar sistema', 'Conferir', 'Exportar'].map((t, i) => <li key={t} className={(feito[i] ? 'done' : i === atual ? 'atual' : '') + (i && feito[i - 1] ? ' ligado' : '')}><a href={p || !i ? '#s' + (i + 1) : undefined} aria-current={i === atual ? 'step' : undefined}><i><Icone d="certo" /></i><span className="num">{i + 1}. </span>{t}{feito[i] && <span className="sr"> (concluída)</span>}</a></li>)}</ol></nav>
@@ -90,11 +96,11 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
       {item && <div className="block"><p className="hint">Conferindo <strong>{item.nome}</strong>. As correções valem para o lote.</p><button onClick={item.voltar}>Voltar ao lote</button></div>}
       <section className="block" id="s1">
         <h2>1. Enviar</h2>
-        <Soltar varios aceita={DOCS} titulo="Escolha ou solte a certidão ou o memorial" ajuda="PDF, PNG, JPG, WEBP, BMP, TXT ou CSV. Ou cole o texto abaixo." receber={f => receber(f)} />
+        <Soltar varios aceita={DOCS} titulo="Escolha ou solte a certidão ou o memorial" ajuda="PDF, foto, Word, planilha, KML, KMZ, XML, DXF, Shapefile, GeoJSON, TXT ou CSV. Ou cole o texto abaixo." receber={f => receber(f)} />
         <div className="row"><label className="field grow">Páginas do PDF <input value={pag} placeholder="todas, ou 2-4, 7" onChange={e => setPag(e.target.value)} /></label><Marca v={ocr} set={setOcr}>Ler como imagem (OCR)</Marca></div>
         <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => { parar.current?.abort(); setSt({ t: 'Cancelando ao fim desta página…' }); }}>Cancelar</button></div>}
         {!p && !lendo && !doc.ocr && doc.arquivos.some(f => /\.pdf$/i.test(f.name)) && <div className="row"><button className="primary" onClick={() => { setOcr(true); receber(doc.arquivos, true); }}>Ler de novo como imagem (OCR)</button></div>}
-        <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(f => !/\.(txt|csv)$/i.test(f.name))} onClick={() => setOriginal(true)}>Original</button></div>
+        <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(temOriginal)} onClick={() => setOriginal(true)}>Original</button></div>
         <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { const antes = L?.review.table; mudarTexto(doc, e.target.value); if (antes !== L?.review.table) tocar(); else digitou(n => n + 1); }} />
         {mudou && <p className="hint need" role="status">O texto mudou depois da leitura e a tabela ainda é a anterior. Use Ler coordenadas para atualizar.</p>}
         {original && <Original arquivos={doc.arquivos} />}
@@ -107,7 +113,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
           <p className="hint">Compare cada valor com o documento. Ao clicar em uma linha, o trecho de origem é selecionado no texto. Campos corrigidos por você ficam sublinhados.</p>
           <div className="row">
             <label className="field">Quem confere <span ref={quemRef}><Entrada valor={cfg.quem} autoComplete="name" gravar={quem => { set({ quem }); setRev(NADA); if (L.review.who !== quem) { L.review.who = quem; L.review.table = false; } }} /></span></label>
-            {L.polygons.length > 1 && <label className="field">Perímetro <select value={doc.ring} onChange={e => { doc.ring = +e.target.value; setSel(-1); tocar(); }}>{L.polygons.map((q, i) => <option key={i} value={i}>{i + 1} ({q.vertices.length} vértices)</option>)}</select></label>}
+            {L.polygons.length > 1 && <label className="field">Perímetro <select value={doc.ring} onChange={e => { doc.ring = +e.target.value; setSel(-1); tocar(); }}>{L.polygons.map((q, i) => <option key={i} value={i}>{q.nome ?? i + 1} ({q.vertices.length} vértices)</option>)}</select></label>}
             <button onClick={() => comNome() && agir(incluir(doc, cfg.quem), 'Vértice incluído no meio do último lado. Preencha as coordenadas do documento.')}>Incluir vértice</button>
           </div>
           <div className="table-wrap vertices"><table>
@@ -116,6 +122,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
           </table></div>
           <TrechoVertice doc={doc} v={p.vertices[sel]} />
           {!mudou && <Duvidas pode={comNome} doc={doc} p={p} quem={cfg.quem} tocar={tocar} ver={i => escolher(i, true)} />}
+          {!mudou && <Lados doc={doc} p={p} quem={cfg.quem} pode={comNome} tocar={tocar} ver={i => escolher(i)} />}
           <details><summary>Correções manuais ({L.review.log.length})</summary><ul>{L.review.log.map((x, i) => <li key={i}>{x.when}, {x.who || 'autor não informado'}: {x.vertex}, {x.field}, de {x.read} para {x.value}</li>)}</ul></details>
           <div className="row gate"><Marca v={L.review.table} set={marcarTabela}><strong>Revisei a tabela com o documento{L.polygons.length > 1 ? ', nos ' + L.polygons.length + ' perímetros' : ''}</strong></Marca></div>
           <Status aviso m={rev} />
@@ -138,6 +145,15 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
             <Baixar primary disabled={!livre} fn={() => exportar(() => { const b = Cad.writeDXF(cn!, doc.crs); Cad.checkDXF(b, p.vertices); baixar(b, nome + '.dxf', 'application/dxf'); return nome + '.dxf gerado. Relido: vértices e área idênticos aos revisados.'; })}>Baixar DXF</Baixar>
             <Baixar disabled={!livre || !temKml(doc.crs)} fn={() => exportar(() => { baixar(Cad.kmlFromVertices(p.vertices, doc.crs, { title: doc.titulo.trim() || 'Perímetro', area: res.check!.area, perimeter: res.check!.perimeter, origin: Conf.crsOrigin(L, doc.crs) }), nome + '.kml', 'application/vnd.google-earth.kml+xml'); return nome + '.kml gerado.'; })}>Baixar KML</Baixar>
             <Baixar disabled={!livre} fn={() => exportar(() => { baixar(Conf.report({ file: doc.arquivo, crs: doc.crs, parsed: L, polys: [{ p, res }], zonas: [textoZonas(zn)], notaZonas: AVISO_ZONAS + ' Fonte: ' + FONTE_ZONAS + '.' }), nome + '_conferencia.csv', 'text/csv'); return nome + '_conferencia.csv gerado.'; })}>Baixar relatório (CSV)</Baixar>
+          </div>
+          <h3>Outros formatos</h3>
+          <p className="hint">LandXML para AutoCAD Civil 3D e programas de topografia; Shapefile e GeoJSON para QGIS; CSV para planilha. O memorial em Word usa os vértices revisados e os valores calculados.{pendenciasMemorial([{ p, res }]).length ? ' Há pendências em aberto: o memorial sai marcado como minuta.' : ''}</p>
+          <div className="row">
+            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(landxml(formasDe([p], tituloDoc), doc.crs, tituloDoc), nome + '.xml', 'application/xml'); return nome + '.xml (LandXML) gerado.'; })}>Baixar LandXML</Baixar>
+            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(zipShapefile(formasDe([p], tituloDoc), doc.crs, nome), nome + '_shapefile.zip', 'application/zip'); return nome + '_shapefile.zip gerado.'; })}>Baixar Shapefile</Baixar>
+            <Baixar disabled={!livre || !temKml(doc.crs)} fn={() => exportar(() => { baixar(geojson(formasDe([p], tituloDoc), doc.crs, tituloDoc), nome + '.geojson', 'application/geo+json'); return nome + '.geojson gerado.'; })}>Baixar GeoJSON</Baixar>
+            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(tabela(formasDe([p], tituloDoc), doc.crs, [p.vertices.map(v => v.conf)]), nome + '_vertices.csv', 'text/csv'); return nome + '_vertices.csv gerado.'; })}>Baixar vértices (CSV)</Baixar>
+            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(zipMemorial(doc, [{ p, res }]), nome + '_memorial.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); return nome + '_memorial.docx gerado. Confira o texto antes de assinar.'; })}>Baixar memorial (Word)</Baixar>
           </div>
           <h3>Conferência no Google Earth</h3>
           <p className="hint">Perímetro, vértices com ficha, malha UTM e limite municipal, em pastas que ligam e desligam. O que tem pendência sai em laranja, com o motivo. {AVISO_EARTH}</p>
@@ -174,7 +190,7 @@ function Linha({ v, duv, i, res, marcada, focar, gravar, apagar }: { v: Vertice;
     return <td data-t={ROTULO[k]}><Entrada valor={agora} className={w + (duv.includes(k) ? ' duvida' : '') + (calc ? ' derived' : mudou ? ' edited' : '')} title={calc ? 'Calculado por azimute e distância; não consta do documento' : mudou ? 'Valor lido: ' + (lido || 'vazio') : undefined} aria-label={ROTULO[k] + ', linha ' + (i + 1)} onFocus={focar} gravar={s => gravar(k, s)} />{calculado && <small className="calc"><span className="sr">Calculado: </span>{calculado}</small>}</td>;
   };
   return <tr className={(st === 'fail' ? 'fail' : '') + (marcada ? ' sel' : '')}>
-    {cel('name', 'w-v')}{cel('e', 'w-n')}{cel('n', 'w-n')}{cel('az', 'w-s', r && Geo.dms(r.az))}{cel('dist', 'w-d', r && F(r.dist, 3))}<td data-t="Diferença">{r?.dDist != null ? (r.dDist > 0 ? '+' : '') + F(r.dDist, 3) : ''}</td>
+    {cel('name', 'w-v')}{cel('e', 'w-n')}{cel('n', 'w-n')}{cel('az', 'w-s', r && Geo.dms(r.az))}{cel('dist', 'w-d', r && (v.arco ? 'curva: ' : '') + F(r.dist, 3))}<td data-t="Diferença">{r?.dDist != null ? (r.dDist > 0 ? '+' : '') + F(r.dDist, 3) : ''}</td>
     <td data-t="Situação" className={'txt ' + st}>{st === 'ok' ? 'Confere' : st === 'fail' ? 'Não confere' : 'Sem dados'}</td>{cel('conf', 'w-t')}
     <td className="tira"><button title="Excluir vértice" aria-label={'Excluir vértice ' + v.name} onClick={apagar}>×</button></td>
   </tr>;
@@ -185,7 +201,7 @@ function Original({ arquivos }: { arquivos: File[] }) {
   useEffect(() => {
     const ac = new AbortController(), urls: string[] = [], por = (b: Blob, n: string) => { const u = URL.createObjectURL(b); urls.push(u); setImgs(l => [...l, { u, n }]); }; setImgs([]); setM({ t: 'Abrindo o original…' });
     (async () => {
-      for (const f of arquivos) { if (ac.signal.aborted) return; if (/\.(txt|csv)$/i.test(f.name)) continue; if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') await verPdf(f, (b, n, t) => { por(b, f.name + ', página ' + n); setM({ t: n < t ? 'Abrindo página ' + (n + 1) + ' de ' + t + '…' : '' }); }, ac.signal); else por(f, f.name); }
+      for (const f of arquivos) { if (ac.signal.aborted) return; if (!temOriginal(f)) continue; if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') await verPdf(f, (b, n, t) => { por(b, f.name + ', página ' + n); setM({ t: n < t ? 'Abrindo página ' + (n + 1) + ' de ' + t + '…' : '' }); }, ac.signal); else por(f, f.name); }
       if (!ac.signal.aborted) setM(NADA);
     })().catch(e => { if (!ac.signal.aborted) setM({ t: 'Não foi possível mostrar o original: ' + erro(e), ruim: true }); });
     return () => { ac.abort(); urls.forEach(u => URL.revokeObjectURL(u)); };

@@ -43,7 +43,8 @@ export function Soltar({ titulo, ajuda, aceita, varios, receber }: { titulo: str
     <Icone d="enviar" /><span><strong>{titulo}</strong><span>{ajuda}</span></span>
   </label>;
 }
-export const DOCS = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt,.csv';
+export const VETORES = '.dxf,.kml,.kmz,.xml,.gml,.gpx,.geojson,.json,.shp,.dbf,.prj,.shx,.cpg,.zip';
+export const DOCS = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt,.csv,.docx,.xlsx,.odt,.ods,' + VETORES;
 export const FUSOS = [18, 19, 20, 21, 22, 23, 24, 25];
 export const OpcoesDatum = () => <><option value="">Escolha o datum</option>{Object.entries(Geo.DATUMS).map(([k, d]) => <option key={k} value={k}>{d.label}</option>)}<option value="LOCAL">Local / arbitrário</option></>;
 export function Sistema({ crs, mudar }: { crs: Crs; mudar: (c: Partial<Crs>) => void }) {

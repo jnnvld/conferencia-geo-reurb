@@ -1,3 +1,4 @@
+import { Geo } from './geo.js';
 /* Escrita de PDF vetorial em tamanho real, com a fonte padrão Helvetica. */
 const W = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
 const EXTRA = { '°': 400, '²': 333, '³': 333, 'º': 365, 'ª': 370, '·': 278 }, CAP = 0.718; // altura das maiúsculas em relação ao corpo
@@ -19,7 +20,7 @@ export function writePDF(sheets, theme, title) {
       }
       o.push(c + ' RG ' + n((i.w || LW[i.layer] || 0.18) * PT) + ' w');
       if (i.t === 'line') o.push(n(X(i.x1)) + ' ' + n(Y(i.y1)) + ' m ' + n(X(i.x2)) + ' ' + n(Y(i.y2)) + ' l S');
-      else if (i.t === 'poly') o.push(i.pts.map((p, j) => n(X(p[0])) + ' ' + n(Y(p[1])) + (j ? ' l' : ' m')).join(' ') + (i.closed ? ' s' : ' S'));
+      else if (i.t === 'poly') o.push(Geo.flatten(i.pts, i.bul, i.closed).map((p, j) => n(X(p[0])) + ' ' + n(Y(p[1])) + (j ? ' l' : ' m')).join(' ') + (i.closed ? ' s' : ' S'));
       else if (i.t === 'circle') { const x = X(i.x), y = Y(i.y), r = i.r / s.m * PT, k = r * 0.5523; o.push(c + ' rg ' + n(x + r) + ' ' + n(y) + ' m ' + [[x + r, y + k, x + k, y + r, x, y + r], [x - k, y + r, x - r, y + k, x - r, y], [x - r, y - k, x - k, y - r, x, y - r], [x + k, y - r, x + r, y - k, x + r, y]].map(q => q.map(n).join(' ') + ' c').join(' ') + ' f'); }
     });
     return o.join('\n');

@@ -32,7 +32,7 @@ function clip(x1, y1, x2, y2, f) {
 
 // Primitivas: line, circle, poly, text. A prévia e o DXF usam a mesma lista.
 function buildScene(v, crs, o) {
-  const S = [], scale = o.scale || autoScale(v), h = 0.002 * scale, step = o.gridStep || autoGrid(scale, span(v)), local = Geo.isLocal(crs), placed = [];
+  const S = [], scale = o.scale || autoScale(Geo.densify(v, 0.05)), h = 0.002 * scale, step = o.gridStep || autoGrid(scale, span(Geo.densify(v, 0.05))), local = Geo.isLocal(crs), placed = [], D = Geo.densify(v, 0.05);
   const line = (layer, x1, y1, x2, y2) => S.push({ t: 'line', layer, x1, y1, x2, y2 });
   const text = (layer, x, y, s, size, rot, ha, va) => S.push({ t: 'text', layer, x, y, s, h: size, rot: rot || 0, ha: ha || 0, va: va || 0 });
   let omitted = 0;
@@ -40,7 +40,7 @@ function buildScene(v, crs, o) {
     for (const q of options) { const B = textBox(q.x, q.y, s, size, q.rot || 0, q.ha, q.va); if (!placed.some(P => hit(P, B))) { placed.push(B); text(layer, q.x, q.y, s, size, q.rot, q.ha, q.va); return; } }
     omitted++;
   };
-  const b = bbox(v), pad = Math.max(step * 0.35, h * 6);
+  const b = bbox(D), pad = Math.max(step * 0.35, h * 6);
   const fr = o.frame, x0 = fr ? fr.x0 : Math.floor((b.x0 - pad) / step) * step, x1 = fr ? fr.x1 : Math.ceil((b.x1 + pad) / step) * step, y0 = fr ? fr.y0 : Math.floor((b.y0 - pad) / step) * step, y1 = fr ? fr.y1 : Math.ceil((b.y1 + pad) / step) * step, frame = { x0, x1, y0, y1 };
   if ((x1 - x0) / step > 200 || (y1 - y0) / step > 200) throw new Error('Espaçamento da malha pequeno demais para o tamanho do perímetro. Informe um valor maior ou deixe em branco.');
   const M = 'MALHA', TM = 'TEXTO_MALHA', dec = Number.isInteger(step) ? 0 : 2;
@@ -71,22 +71,21 @@ function buildScene(v, crs, o) {
     };
     [[la, true], [lo, false]].forEach(([r, isLat]) => { for (let k = Math.ceil(r[0] * 3600 / sec); k <= Math.floor(r[1] * 3600 / sec); k++) draw(k * sec / 3600, isLat); });
   }
-  S.push({ t: 'poly', layer: 'PERIMETRO', closed: true, pts: v.map(p => [p.e, p.n]) });
-  const ccw = Geo.signedArea(v) > 0, n = v.length, rows = o.rows || [];
+  S.push({ t: 'poly', layer: 'PERIMETRO', closed: true, pts: v.map(p => [p.e, p.n]), ...(v.some((_, i) => Geo.bulgeOf(v, i)) && { bul: v.map((_, i) => Geo.bulgeOf(v, i)) }) });
+  const ccw = Geo.areaWithArcs(v) > 0, n = v.length, rows = o.rows || [];
   const legText = i => { const p = v[i], c = rows[i] || Geo.polar(p, v[(i + 1) % n]); return { az: p.az != null ? p.az : c.az, dist: p.dist != null ? p.dist : c.dist }; };
   v.forEach((p, i) => {
     S.push({ t: 'circle', layer: 'VERTICES', x: p.e, y: p.n, r: 0.0007 * scale, i });
-    const a = Geo.polar(v[(i + n - 1) % n], p).az, c = Geo.polar(p, v[(i + 1) % n]).az, side = ccw ? 90 : -90;
+    const a = Geo.sideAt(v, (i + n - 1) % n, 1).az, c = Geo.sideAt(v, i, 0).az, side = ccw ? 90 : -90;
     const mean = Math.atan2(Math.sin((a + side) * Math.PI / 180) + Math.sin((c + side) * Math.PI / 180), Math.cos((a + side) * Math.PI / 180) + Math.cos((c + side) * Math.PI / 180));
-    const out = pickOutside(v, p, mean, h * 1.4), opt = [];
+    const out = pickOutside(D, p, mean, h * 1.4), opt = [];
     [1.5, 2.6, 4].forEach(k => [0, 0.7, -0.7, 1.4, -1.4].forEach(t => { const q = out + t; opt.push({ x: p.e + Math.sin(q) * h * k, y: p.n + Math.cos(q) * h * k, ha: Math.sin(q) < -0.3 ? 2 : Math.sin(q) > 0.3 ? 0 : 1, va: 2 }); }));
     place('TEXTO_VERTICES', p.name, h, opt);
   });
   const along = (i, inner, gaps) => {
-    const p = v[i], q = v[(i + 1) % n], g0 = Geo.polar(p, q), sd = (g0.az + (ccw === inner ? -90 : 90)) * Math.PI / 180; let rot = 90 - g0.az; while (rot > 90.001) rot -= 180; while (rot < -89.999) rot += 180;
-    return gaps.flatMap(k => [0.5, 0.35, 0.65].map(t => ({ x: p.e + (q.e - p.e) * t + Math.sin(sd) * h * k, y: p.n + (q.n - p.n) * t + Math.cos(sd) * h * k, rot, ha: 1, va: 2 })));
+    return gaps.flatMap(k => [0.5, 0.35, 0.65].map(t => { const g = Geo.sideAt(v, i, t), sd = (g.az + (ccw === inner ? -90 : 90)) * Math.PI / 180; let rot = 90 - g.az; while (rot > 90.001) rot -= 180; while (rot < -89.999) rot += 180; return { x: g.e + Math.sin(sd) * h * k, y: g.n + Math.cos(sd) * h * k, rot, ha: 1, va: 2 }; }));
   };
-  if (o.labels !== false) v.forEach((p, i) => { const L = legText(i); place('COTAS', Geo.fmt(L.dist, 2) + ' m', h * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', Geo.dms(L.az), h * 0.8, along(i, true, [2.5, 3.8])); });
+  if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', h * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), h * 0.8, along(i, true, [2.5, 3.8])); });
   if (o.conf !== false) confRuns(v).forEach(r => place('CONFRONTANTES', r.s, h, along(r.i, false, [2.2, 3.6, 5])));
   if (o.bare) return { items: S, scale, step, omitted, layers: LAYERS };
   // norte e carimbo
@@ -99,7 +98,7 @@ function buildScene(v, crs, o) {
     'Escala de referência 1:' + Geo.fmt(scale, 0) + (o.grid !== 'none' ? '   Malha a cada ' + Geo.fmt(step, dec) + ' m' + (local ? ' em coordenadas arbitrárias' : '') : ''), 'Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.'].filter(Boolean).forEach((s, i) => { text(C, x0, y, s, i ? h : h * 1.4); y -= h * 2; });
   if (o.table !== false) {
     const T = 'TABELA', H = ['VÉRTICE', 'E (m)', 'N (m)', 'AZIMUTE', 'DISTÂNCIA (m)'].concat(local ? [] : ['FATOR K', 'LATITUDE', 'LONGITUDE'], ['CONFRONTANTE']);
-    const R = [H].concat(v.map((p, i) => { const L = legText(i), gg = local ? null : Geo.toGeo(p.e, p.n, crs); return [p.name, Geo.fmt(p.e, 3), Geo.fmt(p.n, 3), Geo.dms(L.az), Geo.fmt(L.dist, 2)].concat(local ? [] : [Geo.fmt(Geo.kAndConvergence(p.e, p.n, crs).k, 8), Geo.fmt(gg.lat, 8), Geo.fmt(gg.lon, 8)], [(p.conf || '').slice(0, 58)]); }));
+    const R = [H].concat(v.map((p, i) => { const L = legText(i), gg = local ? null : Geo.toGeo(p.e, p.n, crs); return [p.name, Geo.fmt(p.e, 3), Geo.fmt(p.n, 3), Geo.dms(L.az), Geo.fmt(L.dist, 2) + (p.arco ? ' (curva R=' + Geo.fmt(p.arco.raio, 2) + ')' : '')].concat(local ? [] : [Geo.fmt(Geo.kAndConvergence(p.e, p.n, crs).k, 8), Geo.fmt(gg.lat, 8), Geo.fmt(gg.lon, 8)], [(p.conf || '').slice(0, 58)]); }));
     const w = H.map((_, k) => (Math.max(...R.map(r => r[k].length)) + 2) * h * 0.92), X = [x1 + h * 8]; w.forEach(k => X.push(X[X.length - 1] + k)); const E = X[X.length - 1], rh = h * 2;
     R.forEach((r, j) => { const yy = y1 - j * rh; line(T, X[0], yy, E, yy); r.forEach((s, k) => s && text(T, X[k] + h * 0.6, yy - rh / 2, s, h * 0.9, 0, 0, 2)); });
     const yb = y1 - R.length * rh; line(T, X[0], yb, E, yb); X.forEach(x => line(T, x, y1, x, yb));
@@ -113,7 +112,7 @@ function confRuns(v) {
   const out = [], n = v.length; let i = 0;
   while (i < n) {
     let j = i, best = i, len = 0; const s = v[i].conf;
-    while (j < n && v[j].conf === s) { const d = Geo.polar(v[j], v[(j + 1) % n]).dist; if (d > len) { len = d; best = j; } j++; }
+    while (j < n && v[j].conf === s) { const d = Geo.arcOf(v, j)?.len ?? Geo.polar(v[j], v[(j + 1) % n]).dist; if (d > len) { len = d; best = j; } j++; }
     if (s) out.push({ i: best, s }); i = j;
   }
   return out;
@@ -124,7 +123,7 @@ function writeDXF(scene, crs) {
   const L = [], w = (c, x) => L.push(String(c), String(x)), f = x => (Math.abs(x) < 1e-6 ? '0.0' : Number.isInteger(x) ? x + '.0' : String(x)); // valor exato, sem arredondar
   const clean = s => String(s).replace(/[\r\n]+/g, ' ').replace(/°/g, '%%d'), P = (k, x, y) => { w(10 + k, f(x)); w(20 + k, f(y)); w(30 + k, '0.0'); };
   const layers = scene.layers || LAYERS, all = [], add = (x, y) => all.push({ e: x, n: y });
-  scene.items.forEach(i => { if (i.t === 'poly') i.pts.forEach(p => add(p[0], p[1])); else if (i.t === 'line') { add(i.x1, i.y1); add(i.x2, i.y2); } else add(i.x, i.y); });
+  scene.items.forEach(i => { if (i.t === 'poly') Geo.flatten(i.pts, i.bul, i.closed, 0.05).forEach(p => add(p[0], p[1])); else if (i.t === 'line') { add(i.x1, i.y1); add(i.x2, i.y2); } else add(i.x, i.y); });
   const b = bbox(all), tag = Geo.isLocal(crs) ? 'LOCAL' : [crs.datum, crs.zone, crs.south ? 'S' : 'N'].join(';');
   let next = 0x100; const H = () => (next++).toString(16).toUpperCase(), MS = '1F', PS = '1B';
   w(999, 'CONFGEO-CRS=' + tag); w(0, 'SECTION'); w(2, 'HEADER'); w(9, '$ACADVER'); w(1, 'AC1024'); w(9, '$DWGCODEPAGE'); w(3, 'ANSI_1252'); w(9, '$HANDSEED'); w(5, 'SEED'); const seed = L.length - 1;
@@ -149,7 +148,7 @@ function writeDXF(scene, crs) {
     if (i.t === 'line') { ent('LINE', i, 'AcDbLine'); P(0, i.x1, i.y1); P(1, i.x2, i.y2); }
     else if (i.t === 'circle') { ent('CIRCLE', i, 'AcDbCircle'); P(0, i.x, i.y); w(40, f(i.r)); }
     else if (i.t === 'point') { ent('POINT', i, 'AcDbPoint'); P(0, i.x, i.y); }
-    else if (i.t === 'poly') { ent('LWPOLYLINE', i, 'AcDbPolyline'); w(90, i.pts.length); w(70, i.closed ? 1 : 0); w(43, '0.0'); i.pts.forEach(p => { w(10, f(p[0])); w(20, f(p[1])); }); }
+    else if (i.t === 'poly') { ent('LWPOLYLINE', i, 'AcDbPolyline'); w(90, i.pts.length); w(70, i.closed ? 1 : 0); w(43, '0.0'); i.pts.forEach((p, k) => { w(10, f(p[0])); w(20, f(p[1])); if (i.bul && i.bul[k]) w(42, f(i.bul[k])); }); }
     else { ent('TEXT', i, 'AcDbText'); P(0, i.x, i.y); w(40, f(i.h)); w(1, clean(i.s)); w(50, f(i.rot || 0)); w(7, 'Standard'); const al = i.ha || i.va; if (al) { w(72, i.ha || 0); P(1, i.x, i.y); } w(100, 'AcDbText'); if (al) w(73, i.va || 0); }
   });
   w(0, 'ENDSEC'); w(0, 'SECTION'); w(2, 'OBJECTS');
@@ -165,9 +164,10 @@ function writeDXF(scene, crs) {
 // Reabre o DXF gerado e exige vértices e área idênticos aos revisados.
 function checkDXF(bytes, v) {
   const p = readDXF(bytes.buffer).shapes.filter(s => s.layer === 'PERIMETRO' && s.kind === 'path')[0];
-  if (!p || !p.closed || p.pts.length !== v.length || p.pts.some((q, i) => q[0] !== v[i].e || q[1] !== v[i].n)) throw new Error('A releitura do DXF não reproduziu os vértices revisados. O arquivo não foi entregue.');
-  const a = Geo.signedArea(p.pts.map(q => ({ e: q[0], n: q[1] }))); if (a !== Geo.signedArea(v)) throw new Error('A releitura do DXF deu área diferente. O arquivo não foi entregue.');
-  return Math.abs(a);
+  const P = p && (p.vert || p.pts.map(q => [q[0], q[1], 0])), B = v.map((_, i) => { const b = Geo.bulgeOf(v, i); return Math.abs(b) < 1e-6 ? 0 : b; });
+  if (!p || !p.closed || P.length !== v.length || P.some((q, i) => q[0] !== v[i].e || q[1] !== v[i].n || q[2] !== B[i])) throw new Error('A releitura do DXF não reproduziu os vértices revisados. O arquivo não foi entregue.');
+  const a = Geo.signedArea(P.map(q => ({ e: q[0], n: q[1] }))); if (a !== Geo.signedArea(v)) throw new Error('A releitura do DXF deu área diferente. O arquivo não foi entregue.');
+  return Math.abs(Geo.areaWithArcs(v));
 }
 /* ---------- leitura de DXF ---------- */
 function decode(buf) {
@@ -224,15 +224,15 @@ function readDXF(buf, opt) {
       const c62 = num(e, 62, 256), tc = num(e, 420), ls = layers[layer];
       const color = tc != null ? tc.toString(16).padStart(6, '0') : c62 === 256 ? (ls ? ls.color : 'ffffff') : c62 === 0 && parent ? parent.color : aci(c62);
       const flip = num(e, 230, 1) < 0 && !['LINE', 'POINT', 'SPLINE', 'ELLIPSE'].includes(e.type), at = (x, y) => tf([flip ? -x : x, y]);
-      const push = (pts, closed) => pts.length > 1 && shapes.push({ kind: 'path', layer, color, pts: pts.map(p => at(p[0], p[1])), closed: !!closed });
+      const push = (pts, closed, vert) => pts.length > 1 && shapes.push({ kind: 'path', layer, color, pts: pts.map(p => at(p[0], p[1])), closed: !!closed, ...(vert && !depth && !flip && vert.some(q => q[2]) && { vert }) });
       const x = num(e, 10, 0), y = num(e, 20, 0);
       switch (e.type) {
         case 'LINE': push([[x, y], [num(e, 11, 0), num(e, 21, 0)]]); break;
-        case 'LWPOLYLINE': { const v = []; e.d.forEach(([c, s]) => { if (c === 10) v.push([+s, 0, 0]); else if (c === 20 && v.length) v[v.length - 1][1] = +s; else if (c === 42 && v.length) v[v.length - 1][2] = +s; }); const cl = num(e, 70, 0) & 1; push(bulges(v, cl), cl); break; }
-        case 'POLYLINE': { if (num(e, 70, 0) & 80) { skipped['malha 3D'] = (skipped['malha 3D'] || 0) + 1; break; } const cl = num(e, 70, 0) & 1; push(bulges(e.verts, cl), cl); break; }
+        case 'LWPOLYLINE': { const v = []; e.d.forEach(([c, s]) => { if (c === 10) v.push([+s, 0, 0]); else if (c === 20 && v.length) v[v.length - 1][1] = +s; else if (c === 42 && v.length) v[v.length - 1][2] = +s; }); const cl = num(e, 70, 0) & 1; push(bulges(v, cl), cl, v); break; }
+        case 'POLYLINE': { if (num(e, 70, 0) & 80) { skipped['malha 3D'] = (skipped['malha 3D'] || 0) + 1; break; } const cl = num(e, 70, 0) & 1; push(bulges(e.verts, cl), cl, e.verts); break; }
         case 'POINT': shapes.push({ kind: 'point', layer, color, pts: [at(x, y)], name: '' }); break;
-        case 'CIRCLE': push(arc(x, y, num(e, 40, 0), 0, 360).slice(0, -1), true); break;
-        case 'ARC': push(arc(x, y, num(e, 40, 0), num(e, 50, 0), num(e, 51, 360))); break;
+        case 'CIRCLE': push(arc(x, y, num(e, 40, 0), 0, 360).slice(0, -1), true); shapes[shapes.length - 1].circ = true; break;
+        case 'ARC': { const p = arc(x, y, num(e, 40, 0), num(e, 50, 0), num(e, 51, 360)); let t = num(e, 51, 360) - num(e, 50, 0); while (t <= 0) t += 360; push(p, false, [[...p[0], Math.tan(t * Math.PI / 720)], [...p[p.length - 1], 0]]); break; }
         case 'ELLIPSE': {
           const mx = num(e, 11, 0), my = num(e, 21, 0), r = num(e, 40, 1) * (num(e, 230, 1) < 0 ? -1 : 1), a = num(e, 41, 0); let b = num(e, 42, 2 * Math.PI); if (b <= a) b += 2 * Math.PI;
           const pts = [], N = segs(Math.hypot(mx, my), b - a); for (let i = 0; i <= N; i++) { const t = a + (b - a) * i / N; pts.push([x + mx * Math.cos(t) - my * r * Math.sin(t), y + my * Math.cos(t) + mx * r * Math.sin(t)]); }
@@ -244,7 +244,7 @@ function readDXF(buf, opt) {
           const j = e.type !== 'MTEXT' && (num(e, 72, 0) || num(e, 73, 0)) && num(e, 11) != null;
           const s = (e.d.filter(p => p[0] === 3).map(p => p[1]).join('') + (one(e, 1) || '')).replace(/%%d/gi, '°').replace(/%%[uo]/gi, '').replace(/%%c/gi, 'Ø').replace(/%%p/gi, '±').replace(/\\U\+([0-9A-F]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
             .replace(/\\P/g, ' ').replace(/\\~/g, ' ').replace(/\\[ACcFfHQTWp][^;\\{}]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').trim();
-          if (s) shapes.push({ kind: 'text', layer, color, pts: [j ? at(num(e, 11), num(e, 21, 0)) : at(x, y)], name: s }); break;
+          if (s) shapes.push({ kind: 'text', layer, color, pts: [j ? at(num(e, 11), num(e, 21, 0)) : at(x, y)], name: s, h: num(e, 40, 0) }); break;
         }
         case 'INSERT': {
           const b = blocks[one(e, 2)]; if (!b || depth > 8) break;
@@ -292,19 +292,22 @@ const doc = (name, body) => '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns=
 const ll = (e, n, crs) => { const p = Geo.toWGS84(e, n, crs); return p.lon.toFixed(10) + ',' + p.lat.toFixed(10) + ',0'; };
 
 function kmlFromVertices(v, crs, o) {
-  const c = v.map(p => ll(p.e, p.n, crs));
+  const c = v.map(p => ll(p.e, p.n, crs)), anel = Geo.densify(v).map(p => ll(p.e, p.n, crs));
   return doc(o.title, '<Style id="p"><LineStyle><color>ff2a50ff</color><width>3</width></LineStyle><PolyStyle><color>332a50ff</color></PolyStyle></Style>\n<Style id="v"><IconStyle><scale>0.6</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>\n'
-    + '<Placemark><name>' + esc(o.title) + '</name><description>' + esc('Área: ' + Geo.fmt(o.area / 1e4, 4) + ' ha. Perímetro: ' + Geo.fmt(o.perimeter, 2) + ' m. Origem: ' + Geo.describe(crs) + (o.origin ? ' (' + o.origin + ')' : '') + (Geo.transformKind(crs.datum) === 'parametros' ? '. ATENÇÃO: posição transformada por parâmetros, precisão da ordem de metros' : '') + '. SIRGAS 2000 e WGS 84 tratados como equivalentes para visualização.') + '</description><styleUrl>#p</styleUrl><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>' + c.concat(c[0]).join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n'
+    + '<Placemark><name>' + esc(o.title) + '</name><description>' + esc('Área: ' + Geo.fmt(o.area / 1e4, 4) + ' ha. Perímetro: ' + Geo.fmt(o.perimeter, 2) + ' m. Origem: ' + Geo.describe(crs) + (o.origin ? ' (' + o.origin + ')' : '') + (Geo.transformKind(crs.datum) === 'parametros' ? '. ATENÇÃO: posição transformada por parâmetros, precisão da ordem de metros' : '') + '. SIRGAS 2000 e WGS 84 tratados como equivalentes para visualização.') + '</description><styleUrl>#p</styleUrl><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>' + anel.concat(anel[0]).join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n'
     + '<Folder><name>Vértices</name>\n' + v.map((p, i) => '<Placemark><name>' + esc(p.name) + '</name><description>' + esc('E ' + Geo.fmt(p.e, 3) + ' / N ' + Geo.fmt(p.n, 3)) + '</description><styleUrl>#v</styleUrl><Point><coordinates>' + c[i] + '</coordinates></Point></Placemark>').join('\n') + '\n</Folder>\n');
 }
+// Os furos vêm logo depois do polígono a que pertencem.
+function furosDe(shapes, s) { const out = []; for (let i = shapes.indexOf(s) + 1; i < shapes.length && shapes[i].furo; i++) out.push(shapes[i]); return out; }
 function kmlFromShapes(shapes, crs, o) {
   const by = {}, styles = {};
   shapes.forEach(s => { (by[s.layer] = by[s.layer] || []).push(s); styles[s.color] = 1; });
   const st = Object.keys(styles).map(c => '<Style id="c' + c + '"><LineStyle><color>' + kc(c, 'ff') + '</color><width>2</width></LineStyle><PolyStyle><color>' + kc(c, '40') + '</color></PolyStyle><IconStyle><color>' + kc(c, 'ff') + '</color><scale>0.5</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>\n<Style id="t' + c + '"><IconStyle><scale>0</scale></IconStyle><LabelStyle><color>' + kc(c, 'ff') + '</color><scale>0.7</scale></LabelStyle></Style>\n').join('');
   return doc(o.title, st + Object.keys(by).map(l => '<Folder><name>' + esc(l) + '</name>\n' + by[l].map(s => {
     const c = s.pts.map(p => ll(p[0], p[1], crs)); let geom;
+    if (s.furo && o.fill) return '';
     if (s.kind !== 'path') geom = '<Point><coordinates>' + c[0] + '</coordinates></Point>';
-    else if (s.closed && c.length > 2 && o.fill) geom = '<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>' + c.concat(c[0]).join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon>';
+    else if (s.closed && c.length > 2 && o.fill) geom = '<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>' + c.concat(c[0]).join(' ') + '</coordinates></LinearRing></outerBoundaryIs>' + furosDe(shapes, s).map(f => { const k = f.pts.map(p => ll(p[0], p[1], crs)); return '<innerBoundaryIs><LinearRing><coordinates>' + k.concat(k[0]).join(' ') + '</coordinates></LinearRing></innerBoundaryIs>'; }).join('') + '</Polygon>';
     else geom = '<LineString><tessellate>1</tessellate><coordinates>' + (s.closed ? c.concat(c[0]) : c).join(' ') + '</coordinates></LineString>';
     return '<Placemark><name>' + esc(s.name || l) + '</name><styleUrl>#' + (s.kind === 'text' ? 't' : 'c') + s.color + '</styleUrl>' + geom + '</Placemark>';
   }).join('\n') + '\n</Folder>\n').join(''));
@@ -314,17 +317,17 @@ function kmlFromShapes(shapes, crs, o) {
 function joinLines(shapes, tol) {
   const out = shapes.filter(s => s.kind !== 'path' || s.closed), by = {}; let joined = 0, maxGap = 0;
   shapes.filter(s => s.kind === 'path' && !s.closed).forEach(s => (by[s.layer] = by[s.layer] || []).push(s));
-  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), V = s => s.vert || s.pts.map(p => [p[0], p[1], 0]), inv = v => v.map((_, j) => { const p = v[v.length - 1 - j], q = v[v.length - 2 - j]; return [p[0], p[1], q && q[2] ? -q[2] : 0]; }); // ao inverter, a curva muda de lado
   Object.values(by).forEach(list => {
     const free = new Set(list);
     for (const s of list) {
-      if (!free.has(s)) continue; const used = [s]; let pts = s.pts.slice(), gap = 0, done = false; free.delete(s);
+      if (!free.has(s)) continue; const used = [s]; let pts = V(s).map(p => p.slice()), gap = 0, done = false; free.delete(s);
       for (;;) {
         const end = pts[pts.length - 1]; if (pts.length > 2 && d(end, pts[0]) <= tol) { gap = Math.max(gap, d(end, pts[0])); done = true; break; }
-        let nx = null; for (const q of free) for (const rev of [false, true]) { const P = rev ? q.pts.slice().reverse() : q.pts, k = d(end, P[0]); if (k <= tol && (!nx || k < nx.k)) nx = { q, P, k }; }
-        if (!nx) break; gap = Math.max(gap, nx.k); free.delete(nx.q); used.push(nx.q); pts = pts.concat(nx.P.slice(1));
+        let nx = null; for (const q of free) for (const rev of [false, true]) { const P = rev ? inv(V(q)) : V(q), k = d(end, P[0]); if (k <= tol && (!nx || k < nx.k)) nx = { q, P, k }; }
+        if (!nx) break; gap = Math.max(gap, nx.k); free.delete(nx.q); used.push(nx.q); pts[pts.length - 1][2] = nx.P[0][2]; pts = pts.concat(nx.P.slice(1).map(p => p.slice()));
       }
-      if (done) { pts.pop(); out.push(Object.assign({}, s, { pts, closed: true })); joined++; maxGap = Math.max(maxGap, gap); } else used.forEach(q => out.push(q));
+      if (done) { pts.pop(); out.push(Object.assign({}, s, { pts: bulges(pts, true), closed: true, vert: pts.some(p => p[2]) ? pts : undefined })); joined++; maxGap = Math.max(maxGap, gap); } else used.forEach(q => out.push(q));
     }
   });
   return { shapes: out, joined, maxGap };
@@ -341,27 +344,41 @@ function readKML(text) {
   };
   const placemark = (p, f) => {
     const nm = child(p, 'name'), name = nm ? nm.text.trim() : '', fn = f && child(f, 'name'), layer = ((fn && fn.text.trim()) || 'KML').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[<>\/\\":;?*|=,`]/g, '_').slice(0, 80);
-    const coords = (e, parent) => {
+    const coords = (e, parent, furo) => {
+      if (e.name === 'innerBoundaryIs') furo = true;
+      if (e.name === 'Track') { const pts = e.children.filter(c => c.name === 'coord').map(c => c.text.trim().split(/\s+/).map(Number)).filter(a => isFinite(a[0]) && isFinite(a[1])); if (pts.length > 1) out.push({ kind: 'path', layer, name, pts, closed: false }); return; }
       if (e.name === 'coordinates') {
         const pts = e.text.trim().split(/\s+/).map(s => s.split(',').map(Number)).filter(a => isFinite(a[0]) && isFinite(a[1])); if (!pts.length) return;
         if (parent.name === 'Point') { out.push({ kind: 'point', layer, name, pts }); return; }
         const a = pts[0], z = pts[pts.length - 1], cl = pts.length > 3 && a[0] === z[0] && a[1] === z[1]; if (cl) pts.pop();
-        if (pts.length > 1) out.push({ kind: 'path', layer, name, pts, closed: parent.name === 'LinearRing' || cl });
-      } else e.children.forEach(c => coords(c, e));
+        if (pts.length > 1) out.push({ kind: 'path', layer, name, pts, closed: parent.name === 'LinearRing' || cl, ...(furo && { furo }) });
+      } else e.children.forEach(c => coords(c, e, furo));
     };
     coords(p, p);
   };
   walk(root, null);
   return out;
 }
-function kmlToScene(shapes, crs) {
-  const items = [], layers = {}; let k = 1, size = 1;
-  const S = shapes.map(s => Object.assign({}, s, { pts: s.pts.map(p => { const q = Geo.shift(p[1], p[0], 'WGS84', crs.datum), u = Geo.toUTM(q.lat, q.lon, crs); return [u.e, u.n]; }) }));
-  size = span(S.flatMap(s => s.pts.map(p => ({ e: p[0], n: p[1] })))) / 100 || 1;
-  S.forEach(s => { if (!(s.layer in layers)) layers[s.layer] = LAYERS[s.layer] || (k++ % 6) + 1; if (s.kind === 'path') items.push({ t: 'poly', layer: s.layer, closed: s.closed, pts: s.pts }); else { items.push({ t: 'point', layer: s.layer, x: s.pts[0][0], y: s.pts[0][1] }); if (s.name) items.push({ t: 'text', layer: s.layer, x: s.pts[0][0] + size * 0.4, y: s.pts[0][1] + size * 0.4, s: s.name, h: size }); } });
+// Leva as formas de um sistema a outro. Com geo, a origem está em longitude e latitude no datum "de". Os arcos mantêm o ângulo central.
+function projetar(shapes, de, para) {
+  const f = de.geo ? p => { const q = Geo.shift(p[1], p[0], de.datum, para.datum), u = Geo.toUTM(q.lat, q.lon, para); return [u.e, u.n]; } : p => { const u = Geo.reproject(p[0], p[1], de, para); return [u.e, u.n]; };
+  if (!de.geo && (Geo.isLocal(para) || (de.datum === para.datum && de.zone === para.zone && de.south === para.south))) return shapes;
+  return shapes.map(s => Object.assign({}, s, { pts: s.pts.map(f) }, s.vert && { vert: s.vert.map(p => [...f(p), p[2] || 0]) }));
+}
+const kmlToScene = (shapes, crs) => shapesToScene(projetar(shapes, { geo: true, datum: 'WGS84' }, crs));
+// Formas já no sistema do desenho -> itens de DXF. Cada camada nova recebe uma cor.
+function shapesToScene(S) {
+  const items = [], layers = {}; let k = 1;
+  const size = span(S.flatMap(s => s.pts.map(p => ({ e: p[0], n: p[1] })))) / 100 || 1;
+  S.forEach(s => {
+    if (!(s.layer in layers)) layers[s.layer] = LAYERS[s.layer] || s.color || (k++ % 6) + 1; const [x, y] = s.pts[0], V = s.vert;
+    if (s.kind === 'path') items.push({ t: 'poly', layer: s.layer, closed: s.closed, pts: V ? V.map(p => [p[0], p[1]]) : s.pts, ...(V && V.some(p => p[2]) && { bul: V.map(p => p[2] || 0) }) });
+    else if (s.kind === 'text') items.push({ t: 'text', layer: s.layer, x, y, s: s.name, h: s.h || size });
+    else { items.push({ t: 'point', layer: s.layer, x, y }); if (s.name) items.push({ t: 'text', layer: s.layer, x: x + size * 0.4, y: y + size * 0.4, s: s.name, h: size }); }
+  });
   return { items, layers };
 }
 
 // Cores para tela e PDF
 const THEME = { PERIMETRO: '#1f5a36', VERTICES: '#a13a1c', TEXTO_VERTICES: '#a13a1c', COTAS: '#205f73', AZIMUTES: '#5d4a86', CONFRONTANTES: '#85540f', MALHA: '#a3957a', TEXTO_MALHA: '#6f644e', TABELA: '#4b4a3b', CARIMBO: '#2b3a2e', FOLHA: '#2b3a2e' };
-export const Cad = { THEME, checkDXF, joinLines, readKML, kmlToScene, bbox, LAYERS, aci, autoScale, autoGrid, buildScene, writeDXF, readDXF, kmlFromVertices, kmlFromShapes };
+export const Cad = { curvas: (v, fechada) => Geo.flatten(v.map(p => [p[0], p[1]]), v.map(p => p[2]), fechada, 0.002), THEME, checkDXF, joinLines, readKML, furosDe, projetar, kmlToScene, shapesToScene, bbox, LAYERS, aci, autoScale, autoGrid, buildScene, writeDXF, readDXF, kmlFromVertices, kmlFromShapes };

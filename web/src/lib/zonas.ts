@@ -35,7 +35,7 @@ function ate(x: number, y: number, l: Lado) { const dx = l[2] - l[0], dy = l[3] 
 /** null: sem posição no mapa ou zonas ainda não carregadas. */
 export function enquadrar(v: Vertice[], crs: Crs): Enquadramento | null {
   if (!prontas || !temKml(crs) || v.length < 3 || v.some(p => !isFinite(p.e) || !isFinite(p.n) || p.e == null || p.n == null)) return null;
-  let lote: P[]; try { lote = v.map(p => { const w = Geo.toWGS84(p.e, p.n, crs), u = toUTM(w.lat, w.lon, REF); return [u.e, u.n]; }); } catch { return null; }
+  let lote: P[]; try { lote = Geo.densify(v, 0.05).map(p => { const w = Geo.toWGS84(p.e, p.n, crs), u = toUTM(w.lat, w.lon, REF); return [u.e, u.n]; }); } catch { return null; }
   const total = areaComum([lote], [lote]), c = caixa([lote]); if (!(total > 0)) return null;
   const perto = prontas.filter(z => z.b[0] <= c[2] + PERTO && z.b[2] >= c[0] - PERTO && z.b[1] <= c[3] + PERTO && z.b[3] >= c[1] - PERTO), soma = new Map<string, Parcela>(), zonas: Zona[] = []; let tudo = 0, limite = Infinity;
   const L = lados([lote]);

@@ -5,6 +5,7 @@ export const Cad: {
   buildScene(v: Vertice[], c: Crs, o: OpcoesCena): Cena; writeDXF(s: Pick<Cena, 'items' | 'layers'>, c: Crs): Uint8Array<ArrayBuffer>; checkDXF(b: Uint8Array, v: Vertice[]): number;
   readDXF(b: ArrayBuffer, o?: { dev?: number }): { shapes: FormaCad[]; skipped: Record<string, number>; crs: Crs | null };
   joinLines(s: FormaCad[], tol: number): { shapes: FormaCad[]; joined: number; maxGap: number };
-  readKML(t: string): FormaCad[]; kmlToScene(s: FormaCad[], c: Crs): Cena;
+  curvas(v: [number, number, number][], fechada: boolean): [number, number][];
+  readKML(t: string): FormaCad[]; furosDe(l: FormaCad[], s: FormaCad): FormaCad[]; shapesToScene(s: FormaCad[]): Cena; projetar(s: FormaCad[], de: { datum: string; zone?: number; south?: boolean; geo?: boolean }, para: Crs): FormaCad[]; kmlToScene(s: FormaCad[], c: Crs): Cena;
   kmlFromVertices(v: Vertice[], c: Crs, o: { title: string; area: number; perimeter: number; origin: string }): string; kmlFromShapes(s: FormaCad[], c: Crs, o: { title: string; fill: boolean }): string;
 };

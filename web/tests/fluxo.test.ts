@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Sample } from '../src/motor/amostra.js';
-import { kmlDoKmz, zip } from '../src/lib/arquivos';
+import { abrirZip, decodificar, zip } from '../src/lib/arquivos';
 import { comparar } from '../src/lib/comparar';
 import { aplicar, avaliar, CONFIG, editar, excluir, incluir, ler, lerDados, novoDoc, poligono, travas, trocarSistema } from '../src/lib/documento';
 import { montarLote, situacoes, type ItemLote } from '../src/lib/lote';
@@ -41,4 +41,4 @@ describe('lote', () => {
     const i = item(1), v = poligono(i.doc)!.vertices[1]; editar(i.doc, 'x', v, 'dist', '1,00'); Object.assign(i.doc.leitura!.review, { table: true, crs: true }); expect(situacoes([i], CONFIG)[0]).toMatchObject({ status: 'pendente', vai: false }); i.forcar = true; expect(situacoes([i], CONFIG)[0].nome).toMatch(/^PENDENTE_/);
   });
 });
-test('KMZ gerado é relido', async () => { expect(await kmlDoKmz(await zip([{ name: 'doc.kml', data: '<kml>é</kml>' }]).arrayBuffer())).toBe('<kml>é</kml>'); });
+test('KMZ gerado é relido', async () => { expect(decodificar(await abrirZip(await zip([{ name: 'doc.kml', data: '<kml>é</kml>' }]).arrayBuffer())[0].ler())).toBe('<kml>é</kml>'); });

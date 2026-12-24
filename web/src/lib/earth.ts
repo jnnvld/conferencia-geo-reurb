@@ -24,12 +24,12 @@ const lugar = (e: number, n: number, crs: Crs) => { const w = Geo.toWGS84(e, n, 
 export function pendencias(p: Poligono, res: Avaliacao) {
   const v = p.vertices, porVertice: string[][] = v.map(() => []), gerais: string[] = [];
   res.findings.forEach(f => { if (f.info || f.sev === 'Formal') return; if (f.at != null) porVertice[f.at].push(f.what); else gerais.push(f.what); });
-  v.forEach((x, i) => { if ((x.az == null || x.dist == null) && !(x.derived && i === v.length - 1)) porVertice[i].push('Lado ' + x.name + '–' + v[(i + 1) % v.length].name + ' sem azimute ou distância no documento; não foi conferido.'); });
+  if (!res.semMedidas) v.forEach((x, i) => { if (((x.az == null && !x.arco) || x.dist == null) && !(x.derived && i === v.length - 1)) porVertice[i].push('Lado ' + x.name + '–' + v[(i + 1) % v.length].name + ' sem azimute ou distância no documento; não foi conferido.'); });
   return { porVertice, gerais, tem: gerais.length > 0 || porVertice.some(x => x.length > 0) };
 }
 
 function malha(p: Poligono, crs: Crs, passo: number | null): string {
-  const b = Cad.bbox(p.vertices), vao = Math.max(b.x1 - b.x0, b.y1 - b.y0), s = passo || PASSOS.filter(k => k <= vao / 3).pop() || 1;
+  const b = Cad.bbox(Geo.densify(p.vertices)), vao = Math.max(b.x1 - b.x0, b.y1 - b.y0), s = passo || PASSOS.filter(k => k <= vao / 3).pop() || 1;
   const x0 = Math.floor(b.x0 / s) - 1, x1 = Math.ceil(b.x1 / s) + 1, y0 = Math.floor(b.y0 / s) - 1, y1 = Math.ceil(b.y1 / s) + 1, dec = Number.isInteger(s) ? 0 : 2; // em múltiplos exatos do passo
   if (x1 - x0 > 100 || y1 - y0 > 100) throw new Error('Espaçamento da malha pequeno demais para o Google Earth. Informe um valor maior ou deixe em branco.');
   const seg = (f: (t: number) => string) => Array.from({ length: 21 }, (_, i) => f(i / 20)); // a reta UTM é levemente curva em latitude/longitude
@@ -43,12 +43,12 @@ function imovel(m: Imovel, passo: number | null): string {
   const d = m.doc, c = d.crs, notas = ['Documento de origem: ' + d.arquivo, AVISO_EARTH, Conf.NOTICE];
   if (Geo.transformKind(c.datum) === 'parametros') notas.unshift('Convertido por parâmetros, sem a grade NTv2: precisão da ordem de metros.');
   return m.polys.map(({ p, res }, k) => {
-    const P = pendencias(p, res), q = res.check!, w = p.vertices.map(v => lugar(v.e, v.n, c)), todas = [...P.gerais, ...P.porVertice.flat()], nome = (P.tem ? 'PENDENTE - ' : '') + m.titulo + (m.polys.length > 1 ? ' - Perímetro ' + (k + 1) : '');
+    const P = pendencias(p, res), q = res.check!, w = p.vertices.map(v => lugar(v.e, v.n, c)), anel = Geo.densify(p.vertices).map(v => lugar(v.e, v.n, c)), todas = [...P.gerais, ...P.porVertice.flat()], nome = (P.tem ? 'PENDENTE - ' : '') + m.titulo + (m.polys.length > 1 ? ' - Perímetro ' + (k + 1) : '');
     const dados: [string, string][] = [['Situação', P.tem ? 'COM PENDÊNCIA (' + todas.length + ')' : 'Nenhuma inconsistência encontrada na conferência'], ['Matrícula', d.dados.matricula || 'não informada'], ['Área', F(q.area, 2) + ' m² (' + F(q.area / 1e4, 4) + ' ha)'], ['Perímetro', F(q.perimeter, 2) + ' m'], ['Sistema de origem', Geo.describe(c)], ['Zoneamento (aproximado)', textoZonas(enquadrar(p.vertices, c))], ['Origem do sistema', Conf.crsOrigin(d.leitura!, c)], ['Conferido por', d.leitura!.review.who || 'não informado']];
-    const pol = '<Polygon>' + CHAO + '<outerBoundaryIs><LinearRing><coordinates>' + [...w, w[0]].join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon>';
+    const pol = '<Polygon>' + CHAO + '<outerBoundaryIs><LinearRing><coordinates>' + [...anel, anel[0]].join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon>';
     const vs = p.vertices.map((v, i) => {
       const r = q.rows[i], pd = P.porVertice[i], g = Geo.toWGS84(v.e, v.n, c), prox = p.vertices[(i + 1) % p.vertices.length].name, doc = (x: string, tem: boolean) => (tem ? x : 'não consta');
-      return marca(v.name, pd.length ? 'pendente' : 'vertice', ponto(w[i]), ficha([['E', F(v.e, 3) + ' m' + (v.derived ? ' (calculado)' : '')], ['N', F(v.n, 3) + ' m' + (v.derived ? ' (calculado)' : '')], ['Latitude (WGS 84)', F(g.lat, 8) + '°'], ['Longitude (WGS 84)', F(g.lon, 8) + '°'], ['Lado', v.name + '–' + prox], ['Azimute no documento', doc(Geo.dms(v.az ?? 0), v.az != null)], ['Azimute calculado', Geo.dms(r.az)], ['Distância no documento', doc(F(v.dist, 2) + ' m', v.dist != null)], ['Distância calculada', F(r.dist, 3) + ' m']], pd));
+      return marca(v.name, pd.length ? 'pendente' : 'vertice', ponto(w[i]), ficha([['E', F(v.e, 3) + ' m' + (v.derived ? ' (calculado)' : '')], ['N', F(v.n, 3) + ' m' + (v.derived ? ' (calculado)' : '')], ['Latitude (WGS 84)', F(g.lat, 8) + '°'], ['Longitude (WGS 84)', F(g.lon, 8) + '°'], ['Lado', v.name + '–' + prox], ['Azimute no documento', doc(Geo.dms(v.az ?? 0), v.az != null)], ['Azimute calculado', Geo.dms(r.az)], ['Distância no documento', doc(F(v.dist, 2) + ' m', v.dist != null)], ['Distância calculada', F(r.dist, 3) + ' m'], ...(v.arco ? [['Curva', 'raio ' + F(v.arco.raio, 2) + ' m; a distância é o desenvolvimento'] as [string, string]] : [])], pd));
     }).join('');
     return pasta(nome, pasta('Perímetro', marca(nome, P.tem ? 'perimetroPendente' : 'perimetro', pol, ficha(dados, todas, notas))) + pasta('Vértices', vs) + malha(p, c, passo));
   }).join('');

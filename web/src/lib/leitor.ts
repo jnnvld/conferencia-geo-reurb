@@ -2,6 +2,10 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { Worker as OcrWorker } from 'tesseract.js';
 import { inclinacao, tirarLinhas, tratar } from './imagem';
+import { decodificar } from './arquivos';
+import { ehEscritorio, ehExcel2003, excel2003, lerEscritorio } from './escritorio';
+import { ehAnexo, ehVetor, lerVetor, paraTexto } from './vetores';
+import { parseXml } from '../motor/xml.js';
 import { juntar, type Lida, type Palavra } from './duvidas';
 type Aviso = (p: number, msg: string) => void;
 interface Opcoes { pages: string; forceOcr: boolean; sinal?: AbortSignal }
@@ -126,17 +130,26 @@ async function lerImagem(file: File, aviso: Aviso): Promise<Parte> {
   const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
   return ocr(c, (p, carr) => aviso(p, carr ? 'Carregando o OCR' : 'Lendo ' + file.name + ' duas vezes'));
 }
+/** Desenho ou dado geográfico como tabela de vértices, para passar pela mesma conferência dos documentos. */
+async function textoDoDesenho(f: File, todos: File[]): Promise<string> {
+  if (/\.xml$/i.test(f.name)) { const t = decodificar(await f.arrayBuffer()); if (/urn:schemas-microsoft-com:office:spreadsheet/.test(t.slice(0, 1500))) { const r = parseXml(t); if (ehExcel2003(r)) return excel2003(r); } }
+  return paraTexto(await lerVetor(/\.shp$/i.test(f.name) ? [f, ...todos.filter(x => x !== f)] : [f]), f.name);
+}
 let fila: Promise<unknown> = Promise.resolve();
 /** Uma leitura por vez: o OCR usa muita memória. */
 export function lerArquivos(files: File[], o: Opcoes, aviso: Aviso): Promise<Lido> {
   const p = fila.then(async () => {
-    const out: Parte[] = [];
+    const out: Parte[] = [], anexos = files.filter(ehAnexo); if (anexos.length && !files.some(f => /\.shp$/i.test(f.name))) throw new Error('O arquivo ' + anexos[0].name + ' só acompanha o Shapefile. Envie também o .shp, ou o ZIP com todos.');
+    const todos = files; files = files.filter(f => !ehAnexo(f));
     for (let i = 0; i < files.length; i++) {
       seguir(o); const f = files[i], rep: Aviso = (q, m) => aviso((i + q) / files.length, m); let r: Parte;
       if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') r = await lerPdf(f, o, rep);
-      else if (/\.(txt|csv)$/i.test(f.name) || f.type.startsWith('text/')) { const b = await f.arrayBuffer(); let s: string; try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { s = new TextDecoder('windows-1252').decode(b); } r = soTexto(s); }
+      else if (ehEscritorio(f.name)) { rep(0.2, 'Lendo ' + f.name); r = soTexto(await lerEscritorio(f)); }
+      else if (/\.dwg$/i.test(f.name)) throw new Error('Este arquivo é um DWG. Abra no CAD, use "Salvar como" e escolha DXF; depois envie o DXF.');
+      else if (ehVetor(f)) { rep(0.2, 'Lendo ' + f.name); r = soTexto(await textoDoDesenho(f, todos)); }
+      else if (/\.(txt|csv|tsv|asc|md)$/i.test(f.name) || f.type.startsWith('text/')) r = soTexto(decodificar(await f.arrayBuffer()));
       else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name)) r = await lerImagem(f, rep);
-      else throw new Error('Formato não aceito: ' + f.name + '. Use PDF, PNG, JPG, WEBP, BMP, TXT ou CSV.');
+      else throw new Error('Formato não aceito: ' + f.name + '. São lidos PDF, imagens, Word, planilhas, TXT, CSV, KML, KMZ, XML, DXF, GeoJSON, GPX e Shapefile.');
       out.push(r);
     }
     seguir(o); const s = somar(out); return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };

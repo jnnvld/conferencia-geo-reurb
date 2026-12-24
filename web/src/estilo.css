@@ -74,7 +74,7 @@ button.link{border-color:transparent;background:none;text-decoration:underline;t
 @keyframes risca{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 input:not([type=checkbox]):not([type=file]),select,textarea{background:var(--campo);border:1px solid var(--borda);border-radius:7px;padding:7px 10px;transition:border-color .2s,background-color .2s}
 input:not([type=checkbox]):not([type=file]):hover:not(:disabled),select:hover:not(:disabled),textarea:hover{border-color:var(--accent)}
-input.bad{border-color:var(--bad)!important;background:var(--erro-bg)!important}
+input.bad,select.bad{border-color:var(--bad)!important;background:var(--erro-bg)!important}
 ::placeholder{color:var(--soft);opacity:1}
 input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:none;margin:0}
 input[type=file]{max-width:100%}
@@ -234,3 +234,9 @@ details[open]::details-content{height:auto;opacity:1}
 .vertices td.tira{position:absolute;top:4px;right:4px}.vertices td.tira button{min-width:40px;min-height:40px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-delay:0s!important;transition-delay:0s!important}button:hover:not(:disabled),button:active:not(:disabled){transform:none}}
+
+/* Lados em curva e irregulares */
+.lados .falta { color: var(--terra); }
+.curvas { list-style: none; margin: 0 0 .6rem; padding: 0; }
+.curvas li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.curvas li > span { flex: 1 1 14rem; }

@@ -132,6 +132,31 @@ const angDiff = (a, b) => { const d = norm360(a - b); return d > 180 ? d - 360 :
 function polar(p, q) { const de = q.e - p.e, dn = q.n - p.n; return { az: norm360(Math.atan2(de, dn) / RAD), dist: Math.hypot(de, dn) }; }
 function forward(p, az, dist) { return { e: p.e + dist * Math.sin(az * RAD), n: p.n + dist * Math.cos(az * RAD) }; }
 function signedArea(v) { let s = 0; v.forEach((p, i) => { const q = v[(i + 1) % v.length]; s += (p.e - v[0].e) * (q.n - v[0].n) - (q.e - v[0].e) * (p.n - v[0].n); }); return s / 2; }
+/* ---------- lados em curva ----------
+   v[i].arco = { raio, esq }: o lado que começa em v[i] é um arco de circunferência; esq = curva à esquerda de quem caminha (null: o documento não diz).
+   v[i].dist é o desenvolvimento. A forma sai sempre das coordenadas: corda e raio definem o arco. */
+const chordOf = (R, L) => 2 * R * Math.sin(Math.min(L, 2 * Math.PI * R) / 2 / R);
+const reach = p => (p.arco && p.arco.raio > 0 && p.dist != null ? chordOf(p.arco.raio, p.dist) : p.dist); // distância em linha reta até o próximo vértice
+function arcOf(v, i, chord) {
+  const p = v[i], a = p.arco; if (!a || !(a.raio > 0)) return null; const R = a.raio, c = chord ?? polar(p, v[(i + 1) % v.length]).dist;
+  if (!(c > 0) || c > 2 * R + 0.05) return null;
+  const half = Math.asin(Math.min(1, c / 2 / R)), th = 2 * (p.dist > Math.PI * R ? Math.PI - half : half), s = a.esq == null ? 0 : a.esq ? 1 : -1;
+  return { R, th, s, chord: c, half, len: R * th, seg: s * R * R / 2 * (th - Math.sin(th)), bulge: s * Math.tan(th / 4) };
+}
+const bulgeOf = (v, i) => arcOf(v, i)?.bulge || 0;
+// Ponto a uma fração t do arco de p a q com o "bulge" do DXF; devolve também o azimute da tangente.
+function arcAt(p, q, b, t) {
+  const th = 4 * Math.atan(b), k = (1 - b * b) / (4 * b), cx = (p.e + q.e) / 2 - (q.n - p.n) * k, cy = (p.n + q.n) / 2 + (q.e - p.e) * k, a = th * t, ux = p.e - cx, uy = p.n - cy, x = ux * Math.cos(a) - uy * Math.sin(a), y = ux * Math.sin(a) + uy * Math.cos(a), s = Math.sign(b);
+  return { e: cx + x, n: cy + y, az: norm360(Math.atan2(-y * s, x * s) / RAD) };
+}
+function sideAt(v, i, t) { const p = v[i], q = v[(i + 1) % v.length], b = bulgeOf(v, i); return b ? arcAt(p, q, b, t) : { e: p.e + (q.e - p.e) * t, n: p.n + (q.n - p.n) * t, az: polar(p, q).az }; }
+// Perímetro com os arcos em segmentos (desvio máximo dev, em metros); "side" é o lado de onde o ponto saiu.
+function densify(v, dev = 0.002) {
+  return v.flatMap((p, i) => { const g = arcOf(v, i), out = [{ e: p.e, n: p.n, side: i }]; if (!g || !g.bulge) return out; const n = Math.min(2000, Math.max(4, Math.ceil(g.th / (2 * Math.acos(Math.max(0, 1 - Math.min(1, dev / g.R))))))); for (let k = 1; k < n; k++) { const z = arcAt(p, v[(i + 1) % v.length], g.bulge, k / n); out.push({ e: z.e, n: z.n, side: i }); } return out; });
+}
+// O mesmo para um desenho: pontos [x, y] e um bulge por ponto.
+function flatten(pts, bul, closed, dev) { if (!bul) return pts; return pts.flatMap((p, i) => { const q = pts[i + 1] || (closed ? pts[0] : null), b = q && bul[i]; if (!b) return [p]; const c = Math.hypot(q[0] - p[0], q[1] - p[1]), R = c * (1 + b * b) / (4 * Math.abs(b)), n = Math.min(2000, Math.max(4, Math.ceil(4 * Math.atan(Math.abs(b)) / (2 * Math.acos(Math.max(0, 1 - Math.min(1, (dev || 0.01) / R))))))), P = { e: p[0], n: p[1] }, Q = { e: q[0], n: q[1] }; return [p, ...Array.from({ length: n - 1 }, (_, k) => { const z = arcAt(P, Q, b, (k + 1) / n); return [z.e, z.n]; })]; }); }
+const areaWithArcs = v => signedArea(v) + v.reduce((s, _, i) => s + (arcOf(v, i)?.seg || 0), 0);
 function perimeter(v) { return v.reduce((s, p, i) => s + polar(p, v[(i + 1) % v.length]).dist, 0); }
 
 // Plano topográfico local (leste, norte) com origem em "o".
@@ -146,7 +171,8 @@ function enu(p, o, d) {
 function recomputeDerived(v) {
   v.forEach((p, i) => {
     const q = v[i - 1];
-    if (p.derived && q && q.az != null && q.dist != null) Object.assign(p, forward(q, q.az, q.dist), { lat: null, lon: null });
+    if (p.derived && q && (q.az == null || q.dist == null || q.e == null || !isFinite(q.e))) Object.assign(p, { e: null, n: null, lat: null, lon: null });
+    else if (p.derived && q) Object.assign(p, forward(q, q.az, reach(q)), { lat: null, lon: null });
   });
 }
 function applyGeographic(v, crs) {
@@ -176,15 +202,16 @@ function verify(v, crs, mode, tol) {
   const step = coordStep(v), eff = tol.dist + step;
   const canSgl = !isLocal(crs) && isReady(crs) && v.every(p => p.lat != null || (p.e > 0 && p.e < 1e6 && p.n >= 0 && p.n <= 1.01e7));
   const run = m => legs(v, crs, m).map((c, i) => {
-    const p = v[i], r = { az: c.az, dist: c.dist, dAz: null, dDist: null, off: null, status: 'none' };
-    if (p.dist != null) r.dDist = c.dist - p.dist;
+    const p = v[i], g = arcOf(v, i, c.dist), r = { az: c.az, dist: g ? g.len : c.dist, corda: c.dist, seg: g ? g.seg : 0, dAz: null, dDist: null, off: null, status: 'none' };
+    if (p.dist != null) r.dDist = r.dist - p.dist;
+    const tolD = g ? eff / Math.max(0.1, Math.cos(g.half)) : eff; // perto da meia-volta, o comprimento do arco varia mais que a corda
     if (p.az != null) {
       const round = Math.abs(p.az * 60 - Math.round(p.az * 60)) < 1e-6 ? 30 : 0.5; // azimute declarado sem segundos
       r.tolAz = tol.az != null ? tol.az : eff / Math.max(c.dist, 0.01) / RAD * 3600 + round;
       r.dAz = angDiff(c.az, p.az) * 3600; r.off = Math.abs(2 * Math.sin(r.dAz / 3600 * RAD / 2) * c.dist);
     }
     if (r.dDist != null || r.dAz != null) {
-      r.okD = r.dDist == null || Math.abs(r.dDist) <= eff + 1e-9;
+      r.okD = r.dDist == null || Math.abs(r.dDist) <= tolD + 1e-9;
       r.okA = r.dAz == null || Math.abs(r.dAz) <= r.tolAz + 1e-6 || r.off <= eff;
       r.status = r.okD && r.okA ? 'ok' : 'fail';
     }
@@ -197,11 +224,11 @@ function verify(v, crs, mode, tol) {
     const alt = run('sgl'), a = score(rows), b = score(alt);
     if (geographic ? (a == null || b < a) : (fails(rows) > 0 && fails(alt) < fails(rows) && b < a)) { used = 'sgl'; rows = alt; terrain = !geographic; }
   }
-  let area = Math.abs(signedArea(v));
+  const segs = rows.reduce((s, r) => s + r.seg, 0); let area = Math.abs(signedArea(v) + segs);
   if (used === 'sgl') {
     const d = DATUMS[crs.datum], G = v.map(p => Object.assign(p.lat != null ? { lat: p.lat, lon: p.lon } : toGeo(p.e, p.n, crs), { h: p.h || 0 }));
     const mean = k => G.reduce((s, p) => s + p[k], 0) / G.length, o = { lat: mean('lat'), lon: mean('lon'), h: mean('h') };
-    area = Math.abs(signedArea(G.map(p => enu(p, o, d))));
+    area = Math.abs(signedArea(G.map(p => enu(p, o, d))) + segs);
   }
   const per = rows.reduce((s, r) => s + r.dist, 0);
   return { mode: used, terrain, rows, area, perimeter: per, step, tolDist: eff, tolArea: 0.01 + per * step / 2, tolPer: eff + v.length * 0.005, suggestions: suggest(v, rows, { dist: eff }, step) };
@@ -229,13 +256,15 @@ function topology(v) {
   const n = v.length, cross = [], repeated = [], o = (a, b, c) => (b.e - a.e) * (c.n - a.n) - (b.n - a.n) * (c.e - a.e);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     if (polar(v[i], v[j]).dist < 0.001) repeated.push([i, j]);
-    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
-    const a = v[i], b = v[(i + 1) % n], c = v[j], d = v[(j + 1) % n];
-    if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) cross.push([i, j]);
+  }
+  const S = densify(v, 0.25), m = S.length, seen = new Set();
+  for (let i = 0; i < m; i++) for (let j = i + 2; j < m; j++) {
+    if ((i === 0 && j === m - 1) || S[i].side === S[j].side) continue; const a = S[i], b = S[i + 1], c = S[j], d = S[(j + 1) % m], k = a.side + '-' + c.side;
+    if (!seen.has(k) && o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) { seen.add(k); cross.push([a.side, c.side]); }
   }
   const nums = v.map(p => /^(.*?)(\d+)$/.exec(p.name || '')), missing = [];
   if (nums.every(m => m && m[1] === nums[0][1])) { const k = nums.map(m => +m[2]).sort((a, b) => a - b); if (k[k.length - 1] - k[0] < 3 * n) for (let x = k[0]; x < k[k.length - 1]; x++) if (!k.includes(x)) missing.push(nums[0][1] + String(x).padStart(nums[0][2].length, '0')); }
-  return { cross, repeated, missing, clockwise: signedArea(v) < 0 };
+  return { cross, repeated, missing, clockwise: areaWithArcs(v) < 0 };
 }
 
 // Alinha dois perímetros mesmo com outro ponto inicial ou sentido.
@@ -252,7 +281,7 @@ function match(A, B, tol) {
 // Coordenada isolada errada (típico de OCR): os lados vizinhos concordam entre si sobre outra posição.
 function suggest(v, rows, tol, step) {
   const n = v.length, out = [];
-  const good = rows.findIndex((r, i) => r.status === 'ok' && r.dist > 5 && v[i].dist != null);
+  const good = rows.findIndex((r, i) => r.status === 'ok' && r.dist > 5 && v[i].dist != null && !v[i].arco);
   const plane = i => polar(v[i], v[(i + 1) % n]);
   const rot = good >= 0 ? angDiff(plane(good).az, rows[good].az) : 0;
   const k = good >= 0 ? plane(good).dist / rows[good].dist : 1;
@@ -260,7 +289,7 @@ function suggest(v, rows, tol, step) {
     const a = (i + n - 1) % n, A = v[a], P = v[i], B = v[(i + 1) % n];
     if (P.derived || rows[a].status !== 'fail' || rows[i].status !== 'fail') continue;
     if (A.az == null || A.dist == null || P.az == null || P.dist == null) continue;
-    const p1 = forward(A, A.az + rot, A.dist * k), p2 = forward(B, P.az + rot + 180, P.dist * k);
+    const p1 = forward(A, A.az + rot, reach(A) * k), p2 = forward(B, P.az + rot + 180, reach(P) * k);
     const lim = Math.max(0.5, tol.dist * 3);
     if (polar(p1, p2).dist < lim && polar(p1, P).dist > lim) {
       const e = (p1.e + p2.e) / 2, m = (p1.n + p2.n) / 2, st = step || 0.001, near = 0.1;
@@ -290,4 +319,4 @@ function describe(crs) {
   return DATUMS[crs.datum].label + ' / UTM fuso ' + crs.zone + (crs.south ? 'S' : 'N') + ' (MC ' + Math.abs(mc) + '°' + (mc < 0 ? 'W' : 'E') + (epsg(crs) ? ', EPSG:' + epsg(crs) : '') + ')';
 }
 
-export const Geo = { DATUMS, GRIDS, readNTv2, transformKind, epsg, crsFromEpsg, inMata, topology, match, kAndConvergence, centralMeridian, zoneFromLon, isLocal, isReady, toUTM, toGeo, toWGS84, shift, reproject, polar, forward, signedArea, perimeter, recomputeDerived, applyGeographic, verify, angDiff, dms, fmt, describe };
+export const Geo = { DATUMS, GRIDS, readNTv2, transformKind, epsg, crsFromEpsg, inMata, topology, match, kAndConvergence, centralMeridian, zoneFromLon, isLocal, isReady, toUTM, toGeo, toWGS84, shift, reproject, polar, forward, signedArea, areaWithArcs, arcOf, bulgeOf, chordOf, reach, sideAt, densify, flatten, perimeter, recomputeDerived, applyGeographic, verify, angDiff, dms, fmt, describe };

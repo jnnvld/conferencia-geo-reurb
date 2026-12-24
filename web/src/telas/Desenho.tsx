@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Cad } from '../motor/cad.js';
 import { semMovimento } from '../lib/movimento';
+import { Geo } from '../motor/geo.js';
 import type { Item } from '../motor/tipos';
 
 export interface Forma { cor: string; fora?: boolean; pts?: [number, number][]; fechada?: boolean; w?: number; x?: number; y?: number; r?: number; i?: number; texto?: string; h?: number; rot?: number; ha?: number; va?: number }
@@ -14,7 +15,7 @@ export function formas(items: Item[], layers: Record<string, number | string>, t
     const o = { fora: !tudo && i.layer === 'TABELA', cor: i.color ? '#' + i.color.replace('#', '') : Cad.THEME[i.layer] ?? naAreia(Cad.aci(layers[i.layer] || 7)) };
     if (i.t === 'text') return { ...o, texto: i.s, x: i.x, y: i.y, h: i.h, rot: i.rot, ha: i.ha, va: i.va };
     if (i.t === 'circle' || i.t === 'point') return { ...o, x: i.x, y: i.y, r: i.r || 0.3, i: i.i };
-    return { ...o, pts: i.t === 'line' ? [[i.x1!, i.y1!], [i.x2!, i.y2!]] : i.pts, fechada: i.closed, w: i.layer === 'PERIMETRO' ? 2.5 : 1 };
+    return { ...o, pts: i.t === 'line' ? [[i.x1!, i.y1!], [i.x2!, i.y2!]] : Geo.flatten(i.pts!, i.bul, i.closed), fechada: i.closed, w: i.layer === 'PERIMETRO' ? 2.5 : 1 };
   });
 }
 type Vista = [number, number, number, number];

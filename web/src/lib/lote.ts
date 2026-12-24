@@ -2,9 +2,11 @@
 import { Geo } from '../motor/geo.js';
 import { Cad } from '../motor/cad.js';
 import { Conf } from '../motor/conferencia.js';
+import { memorialDocx } from './memorial';
+import { formasDe, geojson, landxml, shapefile, tabela } from './saidas';
 import { writePDF } from '../motor/pdf.js';
 import type { Avaliacao } from '../motor/tipos';
-import { erro, semAcento, type Entrada } from './arquivos';
+import { erro, semAcento, zip, type Entrada } from './arquivos';
 import { avaliar, cena, planta, temKml, type Config, type Doc } from './documento';
 import { AVISO_ZONAS, enquadrar, FONTE_ZONAS, textoZonas } from './zonas';
 const F = Geo.fmt;
@@ -32,7 +34,7 @@ export function situacoes(itens: ItemLote[], cfg: Config): Situacao[] {
     return { it, res, motivos: m, status, vai, nome };
   });
 }
-export async function montarLote(sits: Situacao[], cfg: Config, o: { original: boolean; planta: boolean }): Promise<Entrada[]> {
+export async function montarLote(sits: Situacao[], cfg: Config, o: { original: boolean; planta: boolean; outros?: boolean }): Promise<Entrada[]> {
   const files: Entrada[] = [], sum: unknown[][] = [['Situação', 'Arquivo original', 'Pasta', 'Matrícula', 'Imóvel', 'Sistema de referência', 'Vértices', 'Área (ha)', 'Perímetro (m)', 'Zoneamento (aproximado, verificar)', 'Pendências']];
   const livre = { ...cfg, scale: '', gridStep: '', plantaEscala: '' }; // escala e malha automáticas para cada imóvel
   for (const s of sits) {
@@ -46,7 +48,12 @@ export async function montarLote(sits: Situacao[], cfg: Config, o: { original: b
         if (o.planta) try { files.push({ name: cam + '_planta.pdf', data: writePDF(planta(dd, p, res[i], livre).sheets, Cad.THEME, titulo) }); } catch (e) { obs.push('planta não gerada: ' + erro(e)); }
       });
       files.push({ name: nome + '/' + nome + '_conferencia.csv', data: Conf.report({ file: it.file.name, crs: d.crs, parsed: l, polys: l.polygons.map((p, i) => ({ p, res: res[i] })), zonas, notaZonas: AVISO_ZONAS + ' Fonte: ' + FONTE_ZONAS + '.' }) });
-      if (o.original) files.push({ name: nome + '/' + nome + '_original' + (/\.[A-Za-z0-9]+$/.exec(it.file.name)?.[0] ?? '').toLowerCase(), data: new Uint8Array(await it.file.arrayBuffer()) });
+      if (o.outros) {
+        const tit = (s.motivos.length ? 'PENDENTE - ' : '') + d.dados.imovel, S = formasDe(l.polygons, tit), P = l.polygons.map((p, i) => ({ p, res: res[i] })), b = nome + '/outros_formatos/' + nome;
+        files.push({ name: b + '.xml', data: landxml(S, d.crs, tit) }, ...shapefile(S, d.crs, nome).map(f => ({ ...f, name: nome + '/outros_formatos/' + f.name })), { name: b + '_vertices.csv', data: tabela(S, d.crs, l.polygons.map(p => p.vertices.map(v => v.conf))) }, { name: b + '_memorial.docx', data: new Uint8Array(await zip(memorialDocx(d, P)).arrayBuffer()) });
+        if (temKml(d.crs)) files.push({ name: b + '.geojson', data: geojson(S, d.crs, tit) });
+      }
+      if (o.original) for (const f of d.arquivos.length ? d.arquivos : [it.file]) files.push({ name: nome + '/' + nome + '_original' + (/\.[A-Za-z0-9]+$/.exec(f.name)?.[0] ?? '').toLowerCase(), data: new Uint8Array(await f.arrayBuffer()) });
     }
     const tot = (k: 'area' | 'perimeter') => cks.reduce((t, c) => t + c[k], 0);
     sum.push([vai ? (s.motivos.length ? 'INCLUÍDO COM PENDÊNCIA' : 'CONFERIDO') : 'NÃO EXPORTADO', it.file.name, vai ? nome : '', d.dados.matricula, d.dados.imovel, Geo.isReady(d.crs) ? Geo.describe(d.crs) : 'não informado', l ? l.polygons.reduce((t, p) => t + p.vertices.length, 0) : 0, cks.length ? F(tot('area') / 1e4, 4) : '', cks.length ? F(tot('perimeter'), 2) : '', zonas.join(' | '), it.estado === 'lido' ? (l?.review.table && l.review.crs ? '' : 'sem revisão do usuário; ') + obs.join('; ') : it.msg || 'não lido']);

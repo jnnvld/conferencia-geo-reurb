@@ -1,6 +1,13 @@
 # Conferência Geo REURB
 
-Site que lê certidões de inteiro teor e memoriais descritivos (PDF, imagem ou texto), confere coordenadas, azimutes, distâncias e área, e gera DXF com malha, KML/KMZ, planta em PDF e relatório.
+Site que lê certidões de inteiro teor e memoriais descritivos, confere coordenadas, azimutes, distâncias, curvas e área, e gera desenho, planta e relatório.
+
+| | Formatos |
+|---|---|
+| Lê | PDF, imagem, Word (.docx), OpenDocument, Excel (.xlsx), CSV e texto; DXF, KML, KMZ, LandXML, GML, GPX, GeoJSON, Shapefile e XML com coordenadas |
+| Gera | DXF, planta em PDF e DXF, KML, KMZ, LandXML, Shapefile, GeoJSON, CSV, memorial em Word e relatório |
+
+Não lê DWG, DOC, XLS nem RTF: salve antes como DXF, DOCX ou XLSX. As curvas saem como arco no DXF e no LandXML, e em segmentos curtos nos formatos que não têm arco.
 
 - Os documentos são lidos no próprio navegador e não são enviados a nenhum servidor.
 - Nada é exportado antes de o usuário revisar a tabela e confirmar o sistema de coordenadas.

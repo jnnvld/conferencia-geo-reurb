@@ -11,7 +11,7 @@ const FUSO = ['18S', '19S', '20S', '21S', '22S', '23S', '24S', '25S', '19N', '20
 interface Props { itens: ItemLote[]; cfg: Config; setCfg: (c: Config) => void; tocar: () => void; adicionar: (f: File[]) => void; retirar: (i: ItemLote) => void; abrir: (i: ItemLote) => void; ocupado: boolean; aviso: string; ocr: boolean; setOcr: (v: boolean) => void }
 
 export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocupado, aviso, ocr, setOcr }: Props) {
-  const [m, setM] = useState<Msg>({ t: '' }), [orig, setOrig] = useState(true), [pl, setPl] = useState(true), [gera, setGera] = useState(false);
+  const [m, setM] = useState<Msg>({ t: '' }), [orig, setOrig] = useState(true), [pl, setPl] = useState(true), [mais, setMais] = useState(false), [gera, setGera] = useState(false);
   const S = situacoes(itens, cfg), n = (...k: string[]) => S.filter(s => k.includes(s.status)).length, vao = S.filter(s => s.vai).length;
   const earth = S.filter(s => s.vai && temKml(s.it.doc.crs));
   function baixarKmz() {
@@ -24,12 +24,12 @@ export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocu
     setGera(true);
     try {
       await carregarZonas(); const d = new Date(), z = (x: number) => String(x).padStart(2, '0'), nome = 'Lote_' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + '.zip';
-      baixar(zip(await montarLote(S, cfg, { original: orig, planta: pl })), nome, 'application/zip'); setM({ t: nome + ' gerado com ' + vao + ' imóvel(is).' + (S.length > vao ? ' ' + (S.length - vao) + ' ficaram de fora; os motivos estão no RESUMO.csv.' : '') }); return true;
+      baixar(zip(await montarLote(S, cfg, { original: orig, planta: pl, outros: mais })), nome, 'application/zip'); setM({ t: nome + ' gerado com ' + vao + ' imóvel(is).' + (S.length > vao ? ' ' + (S.length - vao) + ' ficaram de fora; os motivos estão no RESUMO.csv.' : '') }); return true;
     } catch (e) { setM({ t: erro(e), ruim: true }); return false; } finally { setGera(false); }
   }
   return <>
     <h2>Vários arquivos de uma vez</h2>
-    <Soltar varios aceita={DOCS} titulo="Escolha ou solte os documentos" ajuda="Um arquivo por imóvel. Se o documento tem várias páginas em imagens separadas, junte-as em um PDF antes." receber={f => { setM({ t: '' }); adicionar(f); }} />
+    <Soltar varios aceita={DOCS} titulo="Escolha ou solte os documentos" ajuda="PDF, foto, Word, planilha, KML, KMZ, XML, DXF ou Shapefile. Um arquivo por imóvel. Se o documento tem várias páginas em imagens separadas, junte-as em um PDF antes." receber={f => { setM({ t: '' }); adicionar(f); }} />
     <Marca v={ocr} set={setOcr}>Ler tudo como imagem (OCR)</Marca>
     <Status m={ocupado || !m.t ? { t: aviso } : m} />
     {S.length > 0 && <>
@@ -40,6 +40,7 @@ export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocu
       <div className="row"><label className="field">Malha <select value={cfg.grid} onChange={e => setCfg({ ...cfg, grid: e.target.value })}><OpcoesMalha /></select></label>
         <Marca v={pl} set={setPl}>Incluir planta em PDF</Marca>
         {pl && <label className="field">Folha <select value={cfg.folha} onChange={e => setCfg({ ...cfg, folha: e.target.value })}>{['A4', 'A3', 'A2', 'A1'].map(f => <option key={f}>{f}</option>)}</select></label>}
+        <Marca v={mais} set={setMais}>Incluir LandXML, Shapefile, GeoJSON, CSV e memorial</Marca>
         <Marca v={orig} set={setOrig}>Incluir o documento original renomeado</Marca>
         <Baixar primary disabled={ocupado || gera || !vao} fn={baixarZip}>Baixar ZIP</Baixar>
         <Baixar disabled={ocupado || !earth.length} fn={baixarKmz}>Baixar KMZ de conferência</Baixar></div>
