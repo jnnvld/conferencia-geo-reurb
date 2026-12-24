@@ -7,10 +7,10 @@ import { montarLote, situacoes, type ItemLote } from '../src/lib/lote';
 
 const texto = Sample.memorial(Sample.LOTE, Sample.CRS24, 3);
 const abrir = (t = texto) => { const d = novoDoc({ texto: t }); expect(ler(d)).toBeNull(); return d; };
-const item = (id: number, t = texto, x = {}): ItemLote => { const doc = abrir(t); Object.assign(doc.dados, { matricula: '12345', imovel: 'Sítio Bom Jesus' }, x); return { id, file: new File([t], 'doc' + id + '.TXT'), estado: 'lido', msg: '', doc, forcar: false }; };
+const item = (id: number, t = texto, x = {}): ItemLote => { const doc = abrir(t); Object.assign(doc.dados, { matricula: '12345', imovel: 'Sítio Bom Jesus' }, x); return { id, file: new File([t], 'doc' + id + '.TXT'), estado: 'lido', msg: '', doc }; };
 
 describe('travas de exportação', () => {
-  test('nada sai sem revisão da tabela e confirmação do sistema', () => {
+  test('sai com a revisão da tabela e a confirmação do sistema', () => {
     const d = abrir(), r = avaliar(d, poligono(d)!, CONFIG); expect(travas(d, r, true)).toHaveLength(2);
     d.leitura!.review.table = true; expect(travas(d, r, true)).toHaveLength(1); d.leitura!.review.crs = true; expect(travas(d, r, true)).toHaveLength(0);
   });
@@ -35,10 +35,10 @@ describe('lote', () => {
   test('só o revisado entra, com nomes sem repetição', async () => {
     const it = [item(1), item(2), item(3)]; it.slice(0, 2).forEach(i => Object.assign(i.doc.leitura!.review, { table: true, crs: true, who: 'x' }));
     const s = situacoes(it, CONFIG); expect(s.map(x => x.status)).toEqual(['pronto', 'pronto', 'revisar']); expect(s[0].nome).toBe('MAT-12345_Sitio-Bom-Jesus_SIRGAS2000-24S'); expect(s[1].nome).toBe(s[0].nome + '_2');
-    const f = await montarLote(s, CONFIG, { original: true, planta: true }), n = f.map(x => x.name); expect(n).toHaveLength(11); expect(n.filter(x => x.startsWith(s[0].nome + '/')).map(x => x.slice(s[0].nome.length * 2 + 1))).toEqual(['.dxf', '.kml', '_planta.pdf', '_conferencia.csv', '_original.txt']); expect(String(f[0].data)).toMatch(/sem revisão do usuário/);
+    const f = await montarLote(s, CONFIG, { original: true, planta: true }), n = f.map(x => x.name); expect(n).toHaveLength(15); expect(n.filter(x => x.startsWith(s[0].nome + '/')).map(x => x.slice(s[0].nome.length * 2 + 1))).toEqual(['.dxf', '.kml', '_planta.pdf', '_relatorio.pdf', '_relatorio.docx', '_relatorio.xlsx', '_original.txt']); expect(String(f[0].data)).toMatch(/sem revisão do usuário/);
   });
   test('pendência só sai marcada e se o usuário quiser', () => {
-    const i = item(1), v = poligono(i.doc)!.vertices[1]; editar(i.doc, 'x', v, 'dist', '1,00'); Object.assign(i.doc.leitura!.review, { table: true, crs: true }); expect(situacoes([i], CONFIG)[0]).toMatchObject({ status: 'pendente', vai: false }); i.forcar = true; expect(situacoes([i], CONFIG)[0].nome).toMatch(/^PENDENTE_/);
+    const i = item(1), v = poligono(i.doc)!.vertices[1]; editar(i.doc, 'x', v, 'dist', '1,00'); Object.assign(i.doc.leitura!.review, { table: true, crs: true }); expect(situacoes([i], CONFIG)[0]).toMatchObject({ status: 'pendente', vai: true }); expect(situacoes([i], CONFIG)[0].nome).toMatch(/^MAT-12345_/);
   });
 });
 test('KMZ gerado é relido', async () => { expect(decodificar(await abrirZip(await zip([{ name: 'doc.kml', data: '<kml>é</kml>' }]).arrayBuffer())[0].ler())).toBe('<kml>é</kml>'); });

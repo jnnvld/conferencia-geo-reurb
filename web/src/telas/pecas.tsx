@@ -43,6 +43,11 @@ export function Soltar({ titulo, ajuda, aceita, varios, receber }: { titulo: str
     <Icone d="enviar" /><span><strong>{titulo}</strong><span>{ajuda}</span></span>
   </label>;
 }
+/** Senha com opção de mostrar. */
+export function Senha({ rotulo, v, set, nova }: { rotulo: string; v: string; set: (s: string) => void; nova?: boolean }) {
+  const [ver, setVer] = useState(false);
+  return <label className="field">{rotulo}<span className="senha"><input type={ver ? 'text' : 'password'} aria-label={rotulo} required value={v} autoComplete={nova ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} onChange={e => set(e.target.value)} /><button type="button" aria-label={(ver ? 'Ocultar ' : 'Mostrar ') + rotulo.toLowerCase()} aria-pressed={ver} onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : 'Mostrar'}</button></span></label>;
+}
 export const VETORES = '.dxf,.kml,.kmz,.xml,.gml,.gpx,.geojson,.json,.shp,.dbf,.prj,.shx,.cpg,.zip';
 export const DOCS = '.pdf,.png,.jpg,.jpeg,.webp,.bmp,.txt,.csv,.docx,.xlsx,.odt,.ods,' + VETORES;
 export const FUSOS = [18, 19, 20, 21, 22, 23, 24, 25];

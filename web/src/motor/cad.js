@@ -92,10 +92,10 @@ function buildScene(v, crs, o) {
   const ax = x1 + h * 4, ay = y1 - h * 7, C = 'CARIMBO'; line(C, ax, ay, ax, y1 - h * 2); S.push({ t: 'poly', layer: C, closed: true, pts: [[ax, y1 - h * 2], [ax - h * 0.8, y1 - h * 4], [ax + h * 0.8, y1 - h * 4]] }); text(C, ax, y1 - h * 1.6, local ? 'N' : 'NQ', h * 1.2, 0, 1, 1);
   const kc = local ? null : Geo.kAndConvergence((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, crs);
   let y = y0 - h * (o.geoGrid ? 8 : 6);
-  [o.title || 'PERÍMETRO', local ? 'SISTEMA LOCAL: COORDENADAS ARBITRÁRIAS, SEM GEORREFERENCIAMENTO' : 'Sistema de referência: ' + Geo.describe(crs), o.origin ? 'Origem do sistema: ' + o.origin : '',
+  [o.title || 'PERÍMETRO', crs.falta ? 'SEM GEORREFERENCIAMENTO: ' + crs.falta : local ? 'SISTEMA LOCAL: COORDENADAS ARBITRÁRIAS, SEM GEORREFERENCIAMENTO' : 'Sistema de referência: ' + Geo.describe(crs), o.origin ? 'Origem do sistema: ' + o.origin : '',
     'Área: ' + Geo.fmt(o.area, 2) + ' m² (' + Geo.fmt(o.area / 1e4, 4) + ' ha)   Perímetro: ' + Geo.fmt(o.perimeter, 2) + ' m' + (o.mode === 'sgl' ? '   (plano topográfico local)' : '   (plano da projeção)'),
     kc ? 'NQ: norte de quadrícula   Convergência meridiana: ' + Geo.dms(kc.conv) + '   Fator K: ' + Geo.fmt(kc.k, 8) : '',
-    'Escala de referência 1:' + Geo.fmt(scale, 0) + (o.grid !== 'none' ? '   Malha a cada ' + Geo.fmt(step, dec) + ' m' + (local ? ' em coordenadas arbitrárias' : '') : ''), 'Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.'].filter(Boolean).forEach((s, i) => { text(C, x0, y, s, i ? h : h * 1.4); y -= h * 2; });
+    'Escala de referência 1:' + Geo.fmt(scale, 0) + (o.grid !== 'none' ? '   Malha a cada ' + Geo.fmt(step, dec) + ' m' + (local && !crs.falta ? ' em coordenadas arbitrárias' : '') : ''), 'Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.'].filter(Boolean).forEach((s, i) => { text(C, x0, y, s, i ? h : h * 1.4); y -= h * 2; });
   if (o.table !== false) {
     const T = 'TABELA', H = ['VÉRTICE', 'E (m)', 'N (m)', 'AZIMUTE', 'DISTÂNCIA (m)'].concat(local ? [] : ['FATOR K', 'LATITUDE', 'LONGITUDE'], ['CONFRONTANTE']);
     const R = [H].concat(v.map((p, i) => { const L = legText(i), gg = local ? null : Geo.toGeo(p.e, p.n, crs); return [p.name, Geo.fmt(p.e, 3), Geo.fmt(p.n, 3), Geo.dms(L.az), Geo.fmt(L.dist, 2) + (p.arco ? ' (curva R=' + Geo.fmt(p.arco.raio, 2) + ')' : '')].concat(local ? [] : [Geo.fmt(Geo.kAndConvergence(p.e, p.n, crs).k, 8), Geo.fmt(gg.lat, 8), Geo.fmt(gg.lon, 8)], [(p.conf || '').slice(0, 58)]); }));

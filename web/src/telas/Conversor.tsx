@@ -4,11 +4,13 @@ import { Geo } from '../motor/geo.js';
 import { Cad } from '../motor/cad.js';
 import { Parser } from '../motor/parser.js';
 import type { Crs, FormaCad } from '../motor/tipos';
-import { baixar, erro, nomeArquivo, zip } from '../lib/arquivos';
+import { baixar, erro } from '../lib/arquivos';
 import { numero } from '../lib/documento';
 import { garantirGrade } from '../lib/grades';
 import { lerArquivos } from '../lib/leitor';
-import { formasDe, geojson, landxml, tabela, zipShapefile } from '../lib/saidas';
+import { CONVERSOES, converter, type Conversao, type FormatoConv } from '../lib/exportar';
+import { anotarConv } from '../lib/historico';
+import { formasDe } from '../lib/saidas';
 import { ehAnexo, ehVetor, lerVetor, type Vetor } from '../lib/vetores';
 import { Desenho, formas, naAreia, type Forma } from './Desenho';
 import { Mapa, type DadosMapa } from './Mapa';
@@ -67,11 +69,11 @@ export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMa
     const S = A?.boas.length ? A.boas : J.shapes, b = Cad.bbox(S.flatMap(s => s.pts.map(p => ({ e: p[0], n: p[1] })))), h = Math.max(b.y1 - b.y0, b.x1 - b.x0) / 90 || 1;
     return S.flatMap((s): Forma[] => { const cor = naAreia(s.color ?? '1f5a36'), [x, y] = s.pts[0]; return s.kind === 'path' ? [{ cor, pts: s.pts, fechada: s.closed, w: s.closed ? 2 : 1 }] : s.kind === 'point' ? [{ cor, x, y, r: h / 3 }, ...(s.name ? [{ cor, x: x + h / 2, y: y + h / 2, h, texto: s.name }] : [])] : [{ cor, x, y, h: s.h || h, texto: s.name }]; });
   }, [arq, J, A]);
-  const camadas = useMemo(() => [...new Set(arq?.formas.map(s => s.layer))].sort(), [arq]), base = arq ? nomeArquivo(arq.nome.replace(/\.[^.]+$/, '')) : '', local = !!A?.local, crsS: Crs = local ? { ...SEM, datum: 'LOCAL' } : sai;
+  const camadas = useMemo(() => [...new Set(arq?.formas.map(s => s.layer))].sort(), [arq]), local = !!A?.local, crsS: Crs = local ? { ...SEM, datum: 'LOCAL' } : sai;
   const tipo = (c: Crs) => (c.datum && c.datum !== 'LOCAL' && (arq?.geo || Geo.isReady(c)) ? Geo.transformKind(c.datum) : ''), piora = [tipo(ent), tipo(sai)], muda = !!arq && !local && (arq.geo ? ent.datum : ent.datum + ent.zone + ent.south) !== (arq.geo ? sai.datum : sai.datum + sai.zone + sai.south);
   const aviso = piora.includes('sem-grade') ? ' Este datum exige a grade NTv2.' : piora.includes('parametros') ? ' Sem a grade NTv2, a conversão usa parâmetros, com precisão da ordem de metros.' : piora.includes('grade') ? ' Conversão pela grade NTv2 do IBGE.' : '';
-  const titulo = () => arq!.nome + (local ? '' : ' (' + Geo.describe(crsS) + (piora.includes('parametros') ? ', convertido por parâmetros, precisão da ordem de metros' : '') + ')'), kml = () => Cad.kmlFromShapes(A!.boas, crsS, { title: titulo(), fill: encher });
-  const rodar = (n: string, dado: () => BlobPart, mime: string) => () => { try { baixar(dado(), base + n, mime); setOut({ t: base + n + ' gerado com ' + A!.boas.length + ' objetos' + (local ? '' : /\.(kml|kmz|geojson)$/.test(n) ? ' em WGS 84' : ' em ' + Geo.describe(crsS)) + '.' }); return true; } catch (e) { setOut({ t: erro(e), ruim: true }); return false; } }, pode = ok && !!A && !A.problema, dxf = arq?.tipo === 'DXF';
+  const conv = (): Conversao => ({ nome: arq!.nome, titulo: arq!.nome + (local ? '' : ' (' + Geo.describe(crsS) + (piora.includes('parametros') ? ', convertido por parâmetros, precisão da ordem de metros' : '') + ')'), crs: crsS, formas: A!.boas, encher });
+  const rodar = (f: FormatoConv) => () => { try { const c = conv(), a = converter(f, c); baixar(a.dado, a.nome, a.mime); setOut({ t: a.msg }); anotarConv('Converteu arquivo', arq!.formas, c, a.nome, CONVERSOES[f].t); return true; } catch (e) { setOut({ t: erro(e), ruim: true }); return false; } }, pode = ok && !!A && !A.problema, dxf = arq?.tipo === 'DXF';
   const mudar = (f: typeof setEnt, c: Crs) => (x: Partial<Crs>) => { f({ ...c, ...x }); setOk(false); };
 
   return <div className="work"><div className="flow">
@@ -96,13 +98,13 @@ export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMa
         <p className={'hint' + (A.alerta ? ' need' : '')}>{A.nota}</p>
         <Marca v={ok && !A.problema} disabled={!!A.problema} set={setOk}><strong>Confirmo o sistema e a posição</strong></Marca>
         <div className="row">
-          <Baixar primary={!dxf} disabled={!pode} fn={rodar('.dxf', () => Cad.writeDXF(Cad.shapesToScene(A.boas), crsS), 'application/dxf')}>Baixar DXF</Baixar>
-          <Baixar primary={dxf} disabled={!pode || local} fn={rodar('.kml', kml, 'application/vnd.google-earth.kml+xml')}>Baixar KML</Baixar>
-          <Baixar disabled={!pode || local} fn={rodar('.kmz', () => zip([{ name: 'doc.kml', data: kml() }]), 'application/vnd.google-earth.kmz')}>Baixar KMZ</Baixar>
-          <Baixar disabled={!pode} fn={rodar('.xml', () => landxml(A.boas, crsS, arq.nome), 'application/xml')}>Baixar LandXML</Baixar>
-          <Baixar disabled={!pode} fn={rodar('_shapefile.zip', () => zipShapefile(A.boas, crsS, base), 'application/zip')}>Baixar Shapefile</Baixar>
-          <Baixar disabled={!pode || local} fn={rodar('.geojson', () => geojson(A.boas, crsS, arq.nome), 'application/geo+json')}>Baixar GeoJSON</Baixar>
-          <Baixar disabled={!pode} fn={rodar('_vertices.csv', () => tabela(A.boas, crsS), 'text/csv')}>Baixar CSV</Baixar></div>
+          <Baixar primary={!dxf} disabled={!pode} fn={rodar('dxf')}>Baixar DXF</Baixar>
+          <Baixar primary={dxf} disabled={!pode || local} fn={rodar('kml')}>Baixar KML</Baixar>
+          <Baixar disabled={!pode || local} fn={rodar('kmz')}>Baixar KMZ</Baixar>
+          <Baixar disabled={!pode} fn={rodar('landxml')}>Baixar LandXML</Baixar>
+          <Baixar disabled={!pode} fn={rodar('shapefile')}>Baixar Shapefile</Baixar>
+          <Baixar disabled={!pode || local} fn={rodar('geojson')}>Baixar GeoJSON</Baixar>
+          <Baixar disabled={!pode} fn={rodar('vertices')}>Baixar CSV</Baixar></div>
         <Status aviso m={out} /><p className="hint">SIRGAS 2000 e WGS 84 são tratados como equivalentes para visualização. As curvas saem como arco no DXF, no LandXML e no CSV, e em segmentos nos outros formatos.</p>
       </section>
     </>}

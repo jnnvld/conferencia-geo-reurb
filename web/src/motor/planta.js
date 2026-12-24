@@ -55,11 +55,11 @@ export function montarPlanta(v, crs, o) {
   const C = Cad.THEME, leg = (fn, t) => { y -= 3.7; fn(y + 0.8); text(L + 14, y, t, k); };
   leg(q => S.items.push({ t: 'line', layer: 'FOLHA', x1: X(L), y1: Y(q), x2: X(L + 10), y2: Y(q), color: C.PERIMETRO.slice(1), w: 0.5 }), 'Limite do imóvel');
   leg(q => S.items.push({ t: 'circle', layer: 'FOLHA', x: X(L + 5), y: Y(q), r: 0.7 * m, color: C.VERTICES.slice(1) }), 'Vértice');
-  if (o.grid !== 'none') leg(q => { line(L + 3.5, q, L + 6.5, q, C.MALHA.slice(1)); line(L + 5, q - 1.5, L + 5, q + 1.5, C.MALHA.slice(1)); }, 'Malha a cada ' + F(core.step, core.step < 1 ? 2 : 0) + ' m' + (local ? ' (arbitrária)' : ''));
+  if (o.grid !== 'none') leg(q => { line(L + 3.5, q, L + 6.5, q, C.MALHA.slice(1)); line(L + 5, q - 1.5, L + 5, q + 1.5, C.MALHA.slice(1)); }, 'Malha a cada ' + F(core.step, core.step < 1 ? 2 : 0) + ' m' + (local && !crs.falta ? ' (arbitrária)' : ''));
   close();
-  head('SIGLAS'); (local ? ['E, N: leste e norte, em valores arbitrários'] : ['E, N: coordenadas leste e norte', 'NQ: norte de quadrícula   MC: meridiano central', 'K: fator de escala   UTM: projeção plana']).forEach(s => { y -= 3.2; text(L, y, s, 1.8); }); close();
+  head('SIGLAS'); (local ? [crs.falta ? 'E, N: coordenadas como no documento' : 'E, N: leste e norte, em valores arbitrários'] : ['E, N: coordenadas leste e norte', 'NQ: norte de quadrícula   MC: meridiano central', 'K: fator de escala   UTM: projeção plana']).forEach(s => { y -= 3.2; text(L, y, s, 1.8); }); close();
   head('QUADRO TÉCNICO'); pair('Área', F(o.area, 2) + ' m² (' + F(o.area / 1e4, 4) + ' ha)'); pair('Perímetro', F(o.perimeter, 2) + ' m'); pair('Cálculo', o.mode === 'sgl' ? 'plano topográfico local' : 'plano da projeção');
-  if (local) pair('Sistema', 'local, coordenadas arbitrárias');
+  if (local) pair('Sistema', crs.falta || 'local, coordenadas arbitrárias', 3);
   else { const g = Geo.toGeo(cx, cy, crs), e = Geo.epsg(crs); pair('Datum', Geo.DATUMS[crs.datum].label + (e ? ' (EPSG:' + e + ')' : '')); pair('Projeção', 'UTM, fuso ' + crs.zone + (crs.south ? 'S' : 'N') + ', MC ' + Math.abs(Geo.centralMeridian(crs.zone)) + '°W'); pair('Fator K', F(kc.k, 8)); pair('Centro (lat)', F(g.lat, 6) + '°'); pair('Centro (long)', F(g.lon, 6) + '°'); }
   pair('Origem', o.origin || '-', 3); close();
   const D = o.dados || {}, stamp = [['Imóvel', D.imovel], ['Matrícula', D.matricula], ['Município', D.municipio], ['Resp. técnico', D.responsavel], ['ART/RRT/TRT', D.art], ['Conferido por', o.who], ['Data', o.date]];

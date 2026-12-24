@@ -4,23 +4,23 @@ const F = Geo.fmt;
 const NOTICE = 'Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.';
 
 function crsOrigin(parsed, crs) {
-  if (Geo.isLocal(crs)) return 'sistema local/arbitrário informado pelo usuário';
-  const d = parsed.crs; if (d.datum === crs.datum && d.zone === crs.zone && d.south === crs.south) return 'identificado no documento e confirmado pelo usuário';
+  if (crs.falta) return 'não consta do documento nem foi informado'; if (Geo.isLocal(crs)) return 'sistema local/arbitrário informado pelo usuário';
+  const d = parsed.crs; if (d.datum === crs.datum && d.zone === crs.zone && d.south === crs.south) return 'identificado no documento' + (parsed.review?.crs ? ' e confirmado pelo usuário' : '');
   return d.datum && d.zone ? 'sistema informado pelo usuário, diferente do que consta no documento' : 'sistema informado pelo usuário, não consta do documento';
 }
 const newReview = () => ({ table: false, crs: false, who: '', log: [] });
 
-// Devolve { check, findings, blocked }. "blocked" impede exportar; "info" não conta como pendência.
+// Devolve { check, findings, blocked }. "blocked": não há como calcular nem desenhar. As demais inconsistências só informam; "info" não conta como pendência.
 function evaluate(p, crs, parsed, o) {
   const L = [], add = (what, basis, sev, action, x) => L.push(Object.assign({ what, basis, sev, action }, x));
   const v = p.vertices, out = { check: null, findings: L, blocked: false, topo: null };
   const stop = (...a) => { add(...a); out.blocked = true; return out; };
   parsed.notes.forEach(n => add(n, 'Leitura do documento', 'Verificar', 'Conferir no documento original.', { info: !parsed.crs.notes.includes(n) }));
-  if (!Geo.isReady(crs) || !crs.datum) { add('Datum ou fuso não informado.', 'Sem o sistema, as coordenadas não têm posição definida.', 'Impeditiva', 'Escolher e confirmar o sistema de coordenadas.'); out.blocked = true; }
+  if (!Geo.isReady(crs) || !crs.datum) { add('Datum ou fuso não informado.', 'Sem o sistema, as coordenadas não têm posição definida.', 'Grave', 'Escolher o sistema de coordenadas. Sem ele, os arquivos saem sem posição no mapa.'); }
   Geo.applyGeographic(v, crs); Geo.recomputeDerived(v);
-  if (v.some(x => x.e == null || x.n == null || !isFinite(x.e) || !isFinite(x.n))) { const q = v.findIndex(x => x.e == null || x.n == null || !isFinite(x.e) || !isFinite(x.n)), a = v[q - 1], c = q > 0 && v[q].derived && a.arco && a.az == null; return stop('Há vértice sem coordenada E/N calculada: ' + (v[q].name || 'linha ' + (q + 1)) + '.' + (c ? ' O lado anterior é uma curva sem azimute da corda, e só com raio e desenvolvimento não dá para saber a direção.' : ''), 'Leitura do documento', 'Impeditiva', parsed.geographic ? 'Escolher o datum e o fuso.' : c ? 'Informar o azimute da corda ou as coordenadas do vértice.' : 'Completar a tabela com base no documento.'); }
-  if (!Geo.isLocal(crs) && v.filter(x => x.e >= 1e6 && x.n < 1e6).length > v.length / 2)
-    return stop('E e N parecem trocados: os valores de E estão na casa dos milhões e os de N, não.', 'Ordem de grandeza das coordenadas UTM', 'Impeditiva', 'Conferir no documento e trocar as colunas, se for o caso.', { fix: { type: 'swap', label: 'Trocar E e N' } });
+  if (v.some(x => x.e == null || x.n == null || !isFinite(x.e) || !isFinite(x.n))) { const q = v.findIndex(x => x.e == null || x.n == null || !isFinite(x.e) || !isFinite(x.n)), a = v[q - 1], c = q > 0 && v[q].derived && a.arco && a.az == null; return stop('Há vértice sem coordenada E/N calculada: ' + (v[q].name || 'linha ' + (q + 1)) + '.' + (c ? ' O lado anterior é uma curva sem azimute da corda, e só com raio e desenvolvimento não dá para saber a direção.' : ''), 'Leitura do documento', 'Grave', parsed.geographic ? 'Escolher o datum e o fuso.' : c ? 'Informar o azimute da corda ou as coordenadas do vértice.' : 'Completar a tabela com base no documento.'); }
+  const trocados = !Geo.isLocal(crs) && v.filter(x => x.e >= 1e6 && x.n < 1e6).length > v.length / 2;
+  if (trocados) add('E e N parecem trocados: os valores de E estão na casa dos milhões e os de N, não.', 'Ordem de grandeza das coordenadas UTM', 'Grave', 'Conferir no documento e trocar as colunas, se for o caso.', { fix: { type: 'swap', label: 'Trocar E e N' } });
 
   const c = out.check = Geo.verify(v, Geo.isReady(crs) ? crs : { datum: 'LOCAL' }, o.mode, o.tol), T = out.topo = Geo.topology(v), nm = i => v[i % v.length].name, side = i => nm(i) + '–' + nm(i + 1);
   c.suggestions.forEach(s => {
@@ -49,18 +49,19 @@ function evaluate(p, crs, parsed, o) {
   if (c.terrain) add('As distâncias aparentam ser de terreno, não UTM.', 'Só o plano topográfico local fecha com os valores declarados', 'Verificar', 'Confirmar com o responsável técnico o tipo de distância. Não é erro de medida.', { info: true });
   if (p.area) { const t = c.tolArea + (p.areaRes || 0), d = c.area - p.area; if (Math.abs(d) > t) add('Área: ' + F(p.area, 2) + ' m² no documento e ' + F(c.area, 2) + ' m² calculada (diferença de ' + F(d, 2) + ' m²).', 'Fórmula de Gauss; tolerância de ' + F(t, 2) + ' m²', 'Saneável', 'Conferir a área declarada e os vértices.'); }
   if (p.perimeter) { const d = c.perimeter - p.perimeter; if (Math.abs(d) > c.tolPer) add('Perímetro: ' + F(p.perimeter, 2) + ' m no documento e ' + F(c.perimeter, 2) + ' m calculado.', 'Soma dos lados; tolerância de ' + F(c.tolPer, 3) + ' m', 'Saneável', 'Conferir o perímetro declarado e os lados.'); }
-  T.cross.forEach(x => add('Os lados ' + side(x[0]) + ' e ' + side(x[1]) + ' se cruzam.', 'Geometria do polígono', 'Impeditiva', 'Conferir a ordem e as coordenadas dos vértices.', { at: x[0] }));
+  T.cross.forEach(x => add('Os lados ' + side(x[0]) + ' e ' + side(x[1]) + ' se cruzam.', 'Geometria do polígono', 'Grave', 'Conferir a ordem e as coordenadas dos vértices.', { at: x[0] }));
   T.repeated.forEach(x => add('Os vértices ' + nm(x[0]) + ' e ' + nm(x[1]) + ' têm a mesma coordenada.', 'Geometria do polígono', 'Saneável', 'Excluir a repetição ou corrigir a coordenada.', { at: x[1] }));
   if (T.missing.length) add('Sequência de vértices incompleta: falta(m) ' + T.missing.slice(0, 8).join(', ') + (T.missing.length > 8 ? '...' : '') + '.', 'Numeração dos vértices', 'Verificar', 'Conferir se algum vértice deixou de ser lido.');
-  if (c.area < 0.01) add('A área calculada é nula.', 'Fórmula de Gauss', 'Impeditiva', 'Conferir as coordenadas.');
+  if (v.some(x => x.name === 'Novo')) add('Há vértice incluído à mão ainda com o nome provisório "Novo".', 'Tabela de vértices', 'Verificar', 'Dar ao vértice o nome do documento.');
+  if (c.area < 0.01) add('A área calculada é nula.', 'Fórmula de Gauss', 'Grave', 'Conferir as coordenadas.');
   if (last.derived) {
     if (last.az != null && last.dist != null) { const e = Geo.polar(Geo.forward(last, last.az, Geo.reach(last)), v[0]).dist; out.closure = { linear: e, ratio: e > 0.0005 ? Math.round(c.perimeter / e) : null }; add('Fechamento por azimute e distância: erro linear de ' + F(e, 3) + ' m' + (out.closure.ratio ? ', relativo de 1:' + F(out.closure.ratio, 0) : '') + '. O erro não foi distribuído. O erro angular não foi calculado por falta de ângulos internos.', 'Caminhamento', 'Verificar', 'Avaliar se o erro é aceitável.', { info: true }); }
-    else add('O caminhamento não volta ao ponto inicial: falta um lado de ' + F(Geo.polar(last, v[0]).dist, 2) + ' m entre ' + last.name + ' e ' + nm(0) + '.', 'Caminhamento', 'Impeditiva', 'Conferir se todos os lados foram lidos.');
+    else add('O caminhamento não volta ao ponto inicial: falta um lado de ' + F(Geo.polar(last, v[0]).dist, 2) + ' m entre ' + last.name + ' e ' + nm(0) + '.', 'Caminhamento', 'Grave', 'Conferir se todos os lados foram lidos.');
     add('Referência de norte: ' + (parsed.north ? 'norte/azimute ' + parsed.north + '.' : 'não declarada no documento.'), 'Leitura do documento', 'Verificar', 'Azimutes magnéticos precisam da declinação da época.', { info: true });
   }
   if (Geo.isReady(crs) && !Geo.isLocal(crs)) {
     const range = v.some(x => x.e < 1e5 || x.e > 9e5 || x.n < 0 || x.n > 1e7);
-    if (range) add('Há coordenadas fora da faixa UTM.', 'Limites da projeção UTM', 'Impeditiva', 'Conferir os números e o sistema.');
+    if (range && trocados) { /* já avisado */ } else if (range) add('Há coordenadas fora da faixa UTM.', 'Limites da projeção UTM', 'Grave', 'Conferir os números e o sistema.');
     else {
       const k = Geo.transformKind(crs.datum);
       if (k === 'parametros') add(Geo.DATUMS[crs.datum].label + ' será convertido por parâmetros, com precisão da ordem de metros. Isso afeta o KML e as latitudes/longitudes em SIRGAS 2000, não o DXF.', 'Grade NTv2 do IBGE não carregada', 'Verificar', 'Carregar a grade .gsb para melhor precisão.', { info: true });
@@ -72,13 +73,4 @@ function evaluate(p, crs, parsed, o) {
 }
 
 const csv = rows => '\ufeff' + rows.map(r => r.map(c => { let s = String(c == null ? '' : c); if (/^[=+@\t\r]|^-(?!\d)/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }).join(';')).join('\r\n') + '\r\n';
-function report(o) { // { file, crs, parsed, polys: [{ p, res }] }
-  const R = [['RELATÓRIO DE CONFERÊNCIA'], ['Arquivo de origem', o.file], ['Data', new Date().toLocaleString('pt-BR')], ['Sistema usado', Geo.describe(o.crs)], ['Origem do sistema', crsOrigin(o.parsed, o.crs)], ['Conferido por', o.parsed.review.who || 'não informado'], ['Aviso', NOTICE]]; (o.zonas || []).forEach((z, i) => R.push(['Zoneamento' + (o.zonas.length > 1 ? ', perímetro ' + (i + 1) : ''), z, o.notaZonas])); R.push([]);
-  R.push(['Nº', 'Documento/folha', 'Inconsistência', 'Fundamento', 'Gravidade', 'Providência']); let k = 0;
-  o.polys.forEach(q => q.res.findings.forEach(f => R.push([++k, o.file, f.what, f.basis, f.sev, f.action]))); if (!k) R.push(['', o.file, 'Nenhuma inconsistência encontrada', '', '', '']);
-  R.push([], ['Correções manuais'], ['Data', 'Quem', 'Vértice', 'Campo', 'Valor lido', 'Valor corrigido', 'Trecho de origem']); o.parsed.review.log.forEach(l => R.push([l.when, l.who || 'não informado', l.vertex, l.field, l.read, l.value, l.source])); if (!o.parsed.review.log.length) R.push(['nenhuma']);
-  R.push([], ['Perímetro', 'Vértice', 'E (m)', 'N (m)', 'Azimute no documento', 'Azimute calculado', 'Distância no documento', 'Distância calculada', 'Diferença (m)', 'Situação', 'Curva', 'Confrontante']);
-  o.polys.forEach((q, i) => q.res.check && q.p.vertices.forEach((v, j) => { const r = q.res.check.rows[j]; R.push([i + 1, v.name, F(v.e, 3), F(v.n, 3), v.az == null ? '' : Geo.dms(v.az), Geo.dms(r.az), F(v.dist, 3), F(r.dist, 3), F(r.dDist, 3), { ok: 'Confere', fail: 'Não confere', none: 'Sem dados' }[r.status], v.arco ? 'raio ' + F(v.arco.raio, 2) + ' m' + (v.arco.esq == null ? '' : v.arco.esq ? ', à esquerda' : ', à direita') + '; corda ' + F(r.corda, 3) + ' m' : '', v.conf]); }));
-  return csv(R);
-}
-export const Conf = { evaluate, report, csv, crsOrigin, newReview, NOTICE };
+export const Conf = { evaluate, csv, crsOrigin, newReview, NOTICE };

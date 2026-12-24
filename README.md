@@ -9,8 +9,10 @@ Site que lê certidões de inteiro teor e memoriais descritivos, confere coorden
 
 Não lê DWG, DOC, XLS nem RTF: salve antes como DXF, DOCX ou XLSX. As curvas saem como arco no DXF e no LandXML, e em segmentos curtos nos formatos que não têm arco.
 
-- Os documentos são lidos no próprio navegador e não são enviados a nenhum servidor.
-- Nada é exportado antes de o usuário revisar a tabela e confirmar o sistema de coordenadas.
+- O acesso é por conta, criada pelo administrador na aba Usuários.
+- Os documentos são lidos no próprio navegador. O arquivo e o texto da certidão não são enviados a nenhum servidor.
+- O histórico guarda no servidor (Supabase, em São Paulo), por usuário, só os dados conferidos: nome do arquivo, matrícula, imóvel, vértices, medidas, confrontantes, sistema, correções e ações. CPF é mascarado. Com isso os arquivos são gerados de novo. Cada usuário vê o próprio histórico; o administrador vê o de todos.
+- Inconsistências não impedem gerar os arquivos: o usuário corrige a tabela ou escolhe Gerar como está. O relatório de inconsistências acompanha os arquivos e sai em Word, Excel e PDF.
 - Depois da primeira visita, os arquivos do site ficam guardados no navegador: ele abre mais rápido e também sem internet. O OCR e as grades são guardados no primeiro uso. Nenhum documento é guardado.
 - O mapa de fundo (OpenStreetMap) fica desligado até o usuário ligar.
 

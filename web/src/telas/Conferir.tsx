@@ -1,22 +1,21 @@
 /* Tela "Conferir documento": enviar, revisar, confirmar o sistema, conferir e exportar. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Geo } from '../motor/geo.js';
-import { Cad } from '../motor/cad.js';
 import { Conf } from '../motor/conferencia.js';
 import { Sample } from '../motor/amostra.js';
-import { writePDF } from '../motor/pdf.js';
 import { FOLHAS } from '../motor/planta.js';
 import type { Avaliacao, Cena, Folha, Poligono, Vertice } from '../motor/tipos';
-import { baixar, erro, nomeArquivo } from '../lib/arquivos';
-import { abertas as divergencias, mudarTexto, mudouTexto, TEXTO, aplicar, avaliar, duvidas, cena, editar, excluir, incluir, ler, lerDados, mostrar, novoDoc, numero, planta, poligono, ROTULO, temKml, travas, trocarSistema, type Campo, type Config, type Doc } from '../lib/documento';
+import { baixar, erro } from '../lib/arquivos';
+import { abertas as divergencias, mudarTexto, mudouTexto, TEXTO, aplicar, avaliar, duvidas, cena, editar, excluir, incluir, ler, lerDados, mostrar, novoDoc, numero, planta, poligono, ROTULO, temKml, sistema, travas, aceitarComoEsta, trocarSistema, type Campo, type Config, type Doc } from '../lib/documento';
 import { comparar, type Comparacao } from '../lib/comparar';
 import { AVISO_ZONAS, carregarZonas, enquadrar, FONTE_ZONAS, textoZonas, type Enquadramento } from '../lib/zonas';
 import { Duvidas, TrechoVertice } from './Duvidas';
-import { AVISO_EARTH, kmzConferencia } from '../lib/earth';
+import { AVISO_EARTH } from '../lib/earth';
 import { garantirGrade } from '../lib/grades';
-import { formasDe, geojson, landxml, tabela, zipShapefile } from '../lib/saidas';
-import { pendenciasMemorial, zipMemorial } from '../lib/memorial';
+import { contagem, separar } from '../lib/relatorio';
 import { Lados } from './Lados';
+import { FORMATOS, gerar, type Formato } from '../lib/exportar';
+import { anotar, anotarDoc } from '../lib/historico';
 import { ehVetor } from '../lib/vetores';
 import { lerArquivos, verPdf } from '../lib/leitor';
 import { Desenho, formas, type Forma } from './Desenho';
@@ -46,12 +45,12 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   }
   const alvo = ver === 'planta' ? folhas?.flatMap(f => f.items) : cn?.items, chave = alvo ? JSON.stringify(alvo) : '';
   const itens = !alvo ? null : chave === antes.current.chave ? antes.current.itens : formas(alvo, (cn ?? { layers: {} }).layers, ver === 'planta'); antes.current = { chave, itens };
-  const zn = p && res?.check ? enquadrar(p.vertices, doc.crs) : null;
+  const zn = p && res?.check ? enquadrar(p.vertices, sistema(doc)) : null;
   let mp: DadosMapa | null = null;
-  if (p && res?.check && Geo.isReady(doc.crs) && !Geo.isLocal(doc.crs)) try { const w = p.vertices.map(v => ({ nome: v.name, ...Geo.toWGS84(v.e, v.n, doc.crs) })); mp = { linhas: [{ pts: Geo.densify(p.vertices).map(v => { const q = Geo.toWGS84(v.e, v.n, doc.crs); return [q.lat, q.lon]; }), fechada: true }], pontos: w, zonas: zn?.zonas }; } catch { mp = null; }
+  if (p && res?.check && !Geo.isLocal(sistema(doc))) try { const w = p.vertices.map(v => ({ nome: v.name, ...Geo.toWGS84(v.e, v.n, doc.crs) })); mp = { linhas: [{ pts: Geo.densify(p.vertices).map(v => { const q = Geo.toWGS84(v.e, v.n, doc.crs); return [q.lat, q.lon]; }), fechada: true }], pontos: w, zonas: zn?.zonas }; } catch { mp = null; }
   return { res, cn, falha, falhaPlanta, itens, zn, mp };
   }, [doc, versao, cfg, ver, p]); // eslint-disable-line
-  const impede = res?.findings.find(f => f.sev === 'Impeditiva')?.what;
+  const sis = sistema(doc), impede = !res?.check ? res?.findings.find(f => f.sev === 'Grave')?.what : '';
   const vazio = !p ? 'O desenho aparece aqui depois da leitura.' : (ver === 'planta' ? falhaPlanta : falha) || impede || 'Nada para mostrar.';
 
   useEffect(() => { if (!Geo.isLocal(doc.crs)) garantirGrade(doc.crs.datum).then(ok => { if (ok) { trocarSistema(doc, {}); tocar(); } }); }, [doc, doc.crs.datum]); // eslint-disable-line
@@ -61,7 +60,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   const parar = useRef<AbortController | null>(null), lendo = prog != null, mudou = mudouTexto(doc);
   /** Pergunta antes de jogar fora correções digitadas na tabela. */
   const segue = (acao: string) => { const n = L?.review.log.filter(x => x.field !== TEXTO).length ?? 0; return !n || confirm(acao + ' descarta ' + n + ' correção(ões) ou decisão(ões) registradas na tabela. Continuar?'); };
-  const reler = (a?: number, b?: number, ok = NADA) => { if (segue('Ler de novo')) aposLer(doc, ler(doc, a, b, cfg.quem), ok); };
+  const reler = (a?: number, b?: number, ok = NADA) => { if (!segue('Ler de novo')) return; const e = ler(doc, a, b, cfg.quem); aposLer(doc, e, ok); if (!e) anotarDoc('Leu coordenadas', doc, cfg, a == null ? 'texto da tela' : 'trecho selecionado'); };
   /** Toda correção guarda quem a fez. */
   const comNome = () => { if (cfg.quem.trim()) return true; setRev({ t: 'Informe quem está conferindo antes de corrigir. O nome fica registrado em cada correção.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return false; };
   function aposLer(d: Doc, e: string | null, ok: Msg) { setSel(-1); setRev(NADA); setExp(NADA); setSt(e ? { t: e, ruim: true } : ok); if (d === doc) tocar(); else novo(d); }
@@ -70,7 +69,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
     try {
       const r = await lerArquivos(files, { pages: pag, forceOcr: comOcr, sinal: ac.signal }, (q, m) => { setProg(q); setSt({ t: ac.signal.aborted ? 'Cancelando ao fim desta página…' : m + '…' }); }), m = lerDados(r.text);
       const d = novoDoc({ arquivo: files.map(f => f.name).join(', '), arquivos: files, texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: files[0].name.replace(/\.[^.]+$/, '').toUpperCase() }); Object.assign(d.dados, m);
-      setOriginal(false); aposLer(d, ler(d), { t: r.ocrPages ? 'Lido por OCR em ' + r.ocrPages + ' página(s), confiança média de ' + Math.round(r.confidence ?? 0) + '%. Compare os números com o original.' : files.some(ehVetor) ? 'Desenho lido. Os vértices estão na tabela da etapa 2.' : 'Texto extraído do arquivo.' });
+      setOriginal(false); const falhou = ler(d); if (falhou) anotar('Leitura sem perímetro', d.arquivo); else anotarDoc('Leu documento', d, cfg, d.arquivo + (r.ocrPages ? ' (OCR)' : '')); aposLer(d, falhou, { t: r.ocrPages ? 'Lido por OCR em ' + r.ocrPages + ' página(s), confiança média de ' + Math.round(r.confidence ?? 0) + '%. Compare os números com o original.' : files.some(ehVetor) ? 'Desenho lido. Os vértices estão na tabela da etapa 2.' : 'Texto extraído do arquivo.' });
     } catch (e) { setSt({ t: erro(e), ruim: true }); } finally { setProg(null); }
   }
   function trecho() { const t = txt.current; if (!t || t.selectionEnd - t.selectionStart < 40) { setSt({ t: 'Selecione no texto o trecho com a descrição do perímetro.', ruim: true }); return; } reler(t.selectionStart, t.selectionEnd, { t: 'Lido só o trecho selecionado.' }); }
@@ -82,16 +81,26 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
     if (!v?.pos || !t || original) return; const a = doc.base + v.pos[0]; t.setSelectionRange(a, doc.base + v.pos[1]); t.scrollTop = Math.max(0, a / Math.max(1, t.value.length) * t.scrollHeight - t.clientHeight / 2);
   }
   const agir = (e: string | null, ok = '') => { setRev(e ? { t: e, ruim: true } : { t: ok }); if (!e) tocar(); return !e; };
-  function marcarTabela(v: boolean) { if (!L) return; const q = cfg.quem.trim(), dv = divergencias(doc); if (v && mudou) { setRev({ t: 'O texto mudou depois da leitura. Use Ler coordenadas na etapa 1 antes de marcar a revisão.', ruim: true }); return; } if (v && dv.length) { setRev({ t: 'O OCR deixou dúvida em ' + dv.length + ' número(s) (' + [...new Set(dv.map(x => x.v.name))].slice(0, 6).join(', ') + '). Decida cada um em Dúvidas da leitura antes de marcar a revisão.', ruim: true }); return; } if (v && !q) { setRev({ t: 'Informe quem está conferindo antes de marcar a revisão.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return; } L.review.who = q; L.review.table = v; setRev(NADA); tocar(); }
+  function marcarTabela(v: boolean) { if (!L) return; const q = cfg.quem.trim(), dv = divergencias(doc); if (v && mudou) { setRev({ t: 'O texto mudou depois da leitura. Use Ler coordenadas na etapa 1 antes de marcar a revisão.', ruim: true }); return; } if (v && dv.length) { setRev({ t: 'O OCR deixou dúvida em ' + dv.length + ' número(s) (' + [...new Set(dv.map(x => x.v.name))].slice(0, 6).join(', ') + '). Decida cada um em Dúvidas da leitura antes de marcar a revisão.', ruim: true }); return; } if (v && !q) { setRev({ t: 'Informe quem está conferindo antes de marcar a revisão.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return; } L.review.who = q; L.review.table = v; setRev(NADA); tocar(); if (v) anotarDoc('Revisou a tabela', doc, cfg, L.review.log.length ? L.review.log.length + ' correção(ões) ou decisão(ões)' : 'sem correções'); }
 
   const linhas = useMemo(() => p && res && p.vertices.map((v, i) => <Linha key={idDe(v)} v={v} duv={doc.ocr ? duvidas(doc, v).map(q => q.campo) : []} i={i} res={res} marcada={i === sel} focar={() => escolher(i)} gravar={(k, s) => comNome() && agir(editar(doc, cfg.quem, v, k, s))} apagar={() => { if (comNome() && agir(excluir(doc, cfg.quem, i))) setSel(-1); }} />), [doc, versao, cfg, sel, original, res, p]); // eslint-disable-line
 
-  const porque = L && res ? travas(doc, res, !!cn) : [], livre = !!p && !porque.length, abertas = res?.findings.filter(f => f.sev === 'Saneável' || f.sev === 'Impeditiva').length ?? 0;
-  function exportar(fn: () => string) { try { setExp({ t: fn() }); return true; } catch (e) { setExp({ t: erro(e), ruim: true }); return false; } }
-  const nome = nomeArquivo(doc.titulo), tituloDoc = doc.titulo.trim() || 'Perímetro', feito = [!!p, !!L?.review.table, !!L?.review.crs, livre && !abertas, livre && !!exp.t && !exp.ruim], atual = feito.indexOf(false);
+  const porque = L && res ? travas(doc, res, !!cn) : [], livre = !!p && !porque.length, rel = separar(res ? [res] : []), comoEsta = !!L?.review.comoEsta;
+  /** O relatório acompanha o primeiro arquivo baixado e volta a sair se os dados mudarem. */
+  const junto = useRef<{ d: Doc | null; k: string }>({ d: null, k: '' });
+  async function sai(f: Formato) {
+    try {
+      const caso = { doc, p: p!, res: res!, cfg, cn }, a = await gerar(f, caso), rf = cfg.junto as Formato | '', k = versao + rf; let extra = '';
+      baixar(a.dado, a.nome, a.mime); anotarDoc('Baixou arquivo', doc, cfg, a.nome, FORMATOS[f].t);
+      if (rf && f !== 'tudo' && !f.startsWith('rel') && (junto.current.d !== doc || junto.current.k !== k)) { junto.current = { d: doc, k }; const b = await gerar(rf, caso); setTimeout(() => baixar(b.dado, b.nome, b.mime), 400); anotarDoc('Baixou arquivo', doc, cfg, b.nome, FORMATOS[rf].t); extra = ' O relatório de inconsistências saiu junto: ' + b.nome + '.'; }
+      setExp({ t: a.msg + extra }); return true;
+    } catch (e) { setExp({ t: erro(e), ruim: true }); return false; }
+  }
+  function gerarComoEsta() { if (!L || mudou) return; aceitarComoEsta(doc, cfg.quem); anotarDoc('Gerar como está', doc, cfg, contagem(rel.inc)); tocar(); requestAnimationFrame(() => document.getElementById('s5')?.scrollIntoView({ block: 'start' })); }
+  const feito = [!!p, !!L?.review.table || comoEsta, !!L?.review.crs || comoEsta, livre, livre && !!exp.t && !exp.ruim], atual = feito.indexOf(false);
 
   return <>
-    <nav className="steps" aria-label="Etapas"><ol>{['Enviar', 'Revisar leitura', 'Confirmar sistema', 'Conferir', 'Exportar'].map((t, i) => <li key={t} className={(feito[i] ? 'done' : i === atual ? 'atual' : '') + (i && feito[i - 1] ? ' ligado' : '')}><a href={p || !i ? '#s' + (i + 1) : undefined} aria-current={i === atual ? 'step' : undefined}><i><Icone d="certo" /></i><span className="num">{i + 1}. </span>{t}{feito[i] && <span className="sr"> (concluída)</span>}</a></li>)}</ol></nav>
+    <nav className="steps" aria-label="Etapas"><ol>{['Enviar', 'Revisar leitura', 'Confirmar sistema', 'Relatório', 'Exportar'].map((t, i) => <li key={t} className={(feito[i] ? 'done' : i === atual ? 'atual' : '') + (i && feito[i - 1] ? ' ligado' : '')}><a href={p || !i ? '#s' + (i + 1) : undefined} aria-current={i === atual ? 'step' : undefined}><i><Icone d="certo" /></i><span className="num">{i + 1}. </span>{t}{feito[i] && <span className="sr"> (concluída)</span>}</a></li>)}</ol></nav>
     <div className="work"><div className="flow">
       {item && <div className="block"><p className="hint">Conferindo <strong>{item.nome}</strong>. As correções valem para o lote.</p><button onClick={item.voltar}>Voltar ao lote</button></div>}
       <section className="block" id="s1">
@@ -102,12 +111,21 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
         {!p && !lendo && !doc.ocr && doc.arquivos.some(f => /\.pdf$/i.test(f.name)) && <div className="row"><button className="primary" onClick={() => { setOcr(true); receber(doc.arquivos, true); }}>Ler de novo como imagem (OCR)</button></div>}
         <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(temOriginal)} onClick={() => setOriginal(true)}>Original</button></div>
         <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { const antes = L?.review.table; mudarTexto(doc, e.target.value); if (antes !== L?.review.table) tocar(); else digitou(n => n + 1); }} />
+        {doc.reaberto && <p className="hint">Aberto pelo histórico. O arquivo original e o texto não ficam guardados; para ver o documento, envie-o de novo.</p>}
         {mudou && <p className="hint need" role="status">O texto mudou depois da leitura e a tabela ainda é a anterior. Use Ler coordenadas para atualizar.</p>}
         {original && <Original arquivos={doc.arquivos} />}
         <div className="row"><button className="primary" disabled={lendo} onClick={() => reler()}>Ler coordenadas</button><button disabled={lendo} onClick={trecho}>Ler só o trecho selecionado</button><button className="link" disabled={lendo} onClick={exemplo}>Usar exemplo</button></div>
       </section>
 
       {p && L && res && <>
+        <section className="block resultado" id="resultado">
+          <h2>O que a conferência encontrou</h2>
+          <p><strong>{contagem(rel.inc)}</strong></p>
+          {rel.inc.length > 0 && <ul>{rel.inc.slice(0, 4).map((f, i) => <li key={i}><span className={'sev-' + f.sev[0]}>{f.sev}</span> {f.what}</li>)}{rel.inc.length > 4 && <li>e mais {rel.inc.length - 4}, no relatório</li>}</ul>}
+          {comoEsta ? <p className="hint">Você escolheu gerar como está. Os arquivos estão liberados na etapa 5 e o relatório sai junto. Ainda dá para corrigir a tabela quando quiser.</p> : <p className="hint">Nada disso impede gerar os arquivos. Gere como está, com o relatório junto, ou corrija antes na etapa 2.</p>}
+          {!sis.falta ? null : <p className="hint need">{sis.falta}. Sem isso não há KML, KMZ nem GeoJSON; os outros arquivos saem com as coordenadas do documento. Para liberar, escolha o sistema na etapa 3.</p>}
+          <div className="row">{comoEsta ? <a className="botao primary" href="#s5">Ir para os arquivos</a> : <button className="primary" disabled={mudou || !res.check} onClick={gerarComoEsta}>Gerar como está</button>}<a className="botao" href="#s4">Ver relatório completo</a>{!comoEsta && <a className="botao" href="#s2">Corrigir antes</a>}</div>
+        </section>
         <section className="block" id="s2">
           <h2>2. Revisar leitura</h2>
           <p className="hint">Compare cada valor com o documento. Ao clicar em uma linha, o trecho de origem é selecionado no texto. Campos corrigidos por você ficam sublinhados.</p>
@@ -127,8 +145,8 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
           <div className="row gate"><Marca v={L.review.table} set={marcarTabela}><strong>Revisei a tabela com o documento{L.polygons.length > 1 ? ', nos ' + L.polygons.length + ' perímetros' : ''}</strong></Marca></div>
           <Status aviso m={rev} />
         </section>
-        <EtapaSistema doc={doc} tocar={() => { setExp(NADA); tocar(); }} />
-        <EtapaConferir zn={zn} doc={doc} p={p} res={res} cfg={cfg} set={set} ver={i => escolher(i, true)} corrigir={x => { if (!comNome()) return; aplicar(doc, cfg.quem, x); tocar(); }} />
+        <EtapaSistema doc={doc} tocar={() => { setExp(NADA); tocar(); }} confirmou={() => anotarDoc('Confirmou o sistema', doc, cfg, Geo.describe(doc.crs))} />
+        <EtapaConferir sai={sai} zn={zn} doc={doc} p={p} res={res} cfg={cfg} set={set} ver={i => escolher(i, true)} corrigir={x => { if (!comNome()) return; aplicar(doc, cfg.quem, x); tocar(); }} />
         <section className="block" id="s5">
           <h2>5. Exportar</h2>
           <div className="row">
@@ -137,27 +155,28 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
             <label className="field">Malha <select value={cfg.grid} onChange={e => set({ grid: e.target.value })}><OpcoesMalha /></select></label>
           </div>
           <div className="row"><Marca v={cfg.geo} set={geo => set({ geo })}>Malha geográfica</Marca><Marca v={cfg.labels} set={labels => set({ labels })}>Azimutes e distâncias</Marca><Marca v={cfg.conf} set={conf => set({ conf })}>Confrontantes</Marca></div>
-          <p className={'hint' + (!livre || abertas ? ' need' : '')}>{livre ? (abertas ? 'Atenção: há ' + abertas + ' inconsistência(s) em aberto; elas constam no relatório.' : 'Pronto para exportar.') + (Geo.isLocal(doc.crs) ? ' Sistema local não gera KML.' : '') : 'Para liberar: ' + porque.join('; ') + '.'}</p>
+          <p className={'hint' + (!livre ? ' need' : '')}>{livre ? (rel.inc.length ? contagem(rel.inc) + ' Elas não impedem gerar e constam no relatório.' : 'Pronto para gerar.') + (temKml(sis) ? '' : ' ' + (sis.falta ? sis.falta + ': ' : '') + 'KML, KMZ e GeoJSON ficam indisponíveis.') : 'Para liberar: ' + porque.join('; ') + (mudou || !res.check ? '.' : '; ou gere como está.')}</p>
+          {!livre && !mudou && res.check && !comoEsta && <div className="row"><button className="primary" onClick={gerarComoEsta}>Gerar como está</button></div>}
+          <div className="row"><Baixar primary disabled={!livre} fn={() => sai('tudo')}>Baixar tudo (ZIP)</Baixar><label className="field">Relatório junto com cada arquivo <select value={cfg.junto} onChange={e => set({ junto: e.target.value })}><option value="relpdf">em PDF</option><option value="reldocx">em Word</option><option value="relxlsx">em Excel</option><option value="">não baixar</option></select></label></div>
           <h3>Arquivos</h3>
           <div className="row"><label className="field">Escala do DXF 1: <Entrada valor={cfg.scale} placeholder="auto" size={7} inputMode="numeric" gravar={scale => { if (!numeroOuVazio(scale)) return false; set({ scale }); }} /></label><Marca v={cfg.table} set={table => set({ table })}>Tabela no DXF</Marca></div>
           {cn && cn.omitted > 0 && <p className="hint">{cn.omitted} rótulo(s) não couberam no DXF e constam só na tabela; use uma escala maior.</p>}
           <div className="row">
-            <Baixar primary disabled={!livre} fn={() => exportar(() => { const b = Cad.writeDXF(cn!, doc.crs); Cad.checkDXF(b, p.vertices); baixar(b, nome + '.dxf', 'application/dxf'); return nome + '.dxf gerado. Relido: vértices e área idênticos aos revisados.'; })}>Baixar DXF</Baixar>
-            <Baixar disabled={!livre || !temKml(doc.crs)} fn={() => exportar(() => { baixar(Cad.kmlFromVertices(p.vertices, doc.crs, { title: doc.titulo.trim() || 'Perímetro', area: res.check!.area, perimeter: res.check!.perimeter, origin: Conf.crsOrigin(L, doc.crs) }), nome + '.kml', 'application/vnd.google-earth.kml+xml'); return nome + '.kml gerado.'; })}>Baixar KML</Baixar>
-            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(Conf.report({ file: doc.arquivo, crs: doc.crs, parsed: L, polys: [{ p, res }], zonas: [textoZonas(zn)], notaZonas: AVISO_ZONAS + ' Fonte: ' + FONTE_ZONAS + '.' }), nome + '_conferencia.csv', 'text/csv'); return nome + '_conferencia.csv gerado.'; })}>Baixar relatório (CSV)</Baixar>
+            <Baixar disabled={!livre} fn={() => sai('dxf')}>Baixar DXF</Baixar>
+            <Baixar disabled={!livre || !temKml(sis)} fn={() => sai('kml')}>Baixar KML</Baixar>
           </div>
           <h3>Outros formatos</h3>
-          <p className="hint">LandXML para AutoCAD Civil 3D e programas de topografia; Shapefile e GeoJSON para QGIS; CSV para planilha. O memorial em Word usa os vértices revisados e os valores calculados.{pendenciasMemorial([{ p, res }]).length ? ' Há pendências em aberto: o memorial sai marcado como minuta.' : ''}</p>
+          <p className="hint">LandXML para AutoCAD Civil 3D e programas de topografia; Shapefile e GeoJSON para QGIS; CSV para planilha. O memorial em Word usa os vértices da tabela e os azimutes e distâncias calculados por eles.</p>
           <div className="row">
-            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(landxml(formasDe([p], tituloDoc), doc.crs, tituloDoc), nome + '.xml', 'application/xml'); return nome + '.xml (LandXML) gerado.'; })}>Baixar LandXML</Baixar>
-            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(zipShapefile(formasDe([p], tituloDoc), doc.crs, nome), nome + '_shapefile.zip', 'application/zip'); return nome + '_shapefile.zip gerado.'; })}>Baixar Shapefile</Baixar>
-            <Baixar disabled={!livre || !temKml(doc.crs)} fn={() => exportar(() => { baixar(geojson(formasDe([p], tituloDoc), doc.crs, tituloDoc), nome + '.geojson', 'application/geo+json'); return nome + '.geojson gerado.'; })}>Baixar GeoJSON</Baixar>
-            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(tabela(formasDe([p], tituloDoc), doc.crs, [p.vertices.map(v => v.conf)]), nome + '_vertices.csv', 'text/csv'); return nome + '_vertices.csv gerado.'; })}>Baixar vértices (CSV)</Baixar>
-            <Baixar disabled={!livre} fn={() => exportar(() => { baixar(zipMemorial(doc, [{ p, res }]), nome + '_memorial.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); return nome + '_memorial.docx gerado. Confira o texto antes de assinar.'; })}>Baixar memorial (Word)</Baixar>
+            <Baixar disabled={!livre} fn={() => sai('landxml')}>Baixar LandXML</Baixar>
+            <Baixar disabled={!livre} fn={() => sai('shapefile')}>Baixar Shapefile</Baixar>
+            <Baixar disabled={!livre || !temKml(sis)} fn={() => sai('geojson')}>Baixar GeoJSON</Baixar>
+            <Baixar disabled={!livre} fn={() => sai('vertices')}>Baixar vértices (CSV)</Baixar>
+            <Baixar disabled={!livre} fn={() => sai('memorial')}>Baixar memorial (Word)</Baixar>
           </div>
           <h3>Conferência no Google Earth</h3>
           <p className="hint">Perímetro, vértices com ficha, malha UTM e limite municipal, em pastas que ligam e desligam. O que tem pendência sai em laranja, com o motivo. {AVISO_EARTH}</p>
-          <div className="row"><Baixar disabled={!livre || !temKml(doc.crs)} fn={() => exportar(() => { baixar(kmzConferencia([{ doc, titulo: doc.titulo.trim() || 'Perímetro', polys: [{ p, res }] }], { passo: numero(cfg.gridStep) || null }), nome + '_google_earth.kmz', 'application/vnd.google-earth.kmz'); return nome + '_google_earth.kmz gerado.'; })}>Baixar KMZ de conferência</Baixar></div>
+          <div className="row"><Baixar disabled={!livre || !temKml(sis)} fn={() => sai('kmz')}>Baixar KMZ de conferência</Baixar></div>
           <h3>Planta em folha</h3>
           <div className="row">
             <label className="field">Folha <select value={cfg.folha} onChange={e => { set({ folha: e.target.value }); setVer('planta'); }}>{Object.keys(FOLHAS).map(f => <option key={f}>{f}</option>)}</select></label>
@@ -166,8 +185,8 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
           </div>
           <div className="row">
             <button onClick={() => setVer('planta')}>Ver planta</button>
-            <Baixar primary disabled={!livre} fn={() => exportar(() => { const f = planta(doc, p, res, cfg), n = nome + '_planta_' + cfg.folha + '.pdf'; baixar(writePDF(f.sheets, Cad.THEME, doc.titulo), n, 'application/pdf'); return n + ' gerado: escala 1:' + F(f.scale, 0) + ', ' + f.sheets.length + ' folha(s). Imprima em tamanho real (100%).' + (f.omitted ? ' ' + f.omitted + ' rótulo(s) não couberam no desenho e constam só no quadro.' : ''); })}>Baixar planta em PDF</Baixar>
-            <Baixar disabled={!livre} fn={() => exportar(() => { const f = planta(doc, p, res, cfg), b = Cad.writeDXF(f, doc.crs), n = nome + '_planta_' + cfg.folha + '.dxf'; Cad.checkDXF(b, p.vertices); baixar(b, n, 'application/dxf'); return n + ' gerado: plotar em 1:' + F(f.scale, 0) + '.'; })}>Baixar planta em DXF</Baixar>
+            <Baixar primary disabled={!livre} fn={() => sai('plantapdf')}>Baixar planta em PDF</Baixar>
+            <Baixar disabled={!livre} fn={() => sai('plantadxf')}>Baixar planta em DXF</Baixar>
           </div>
           <Status aviso m={exp} />
           <p className="hint">{Conf.NOTICE}</p>
@@ -209,7 +228,7 @@ function Original({ arquivos }: { arquivos: File[] }) {
   return <><div className="row"><button aria-pressed={perto} onClick={() => setPerto(!perto)}>{perto ? 'Ajustar à largura' : 'Ampliar'}</button><Status m={m} /></div><div id="original" className={perto ? 'perto' : ''} tabIndex={0} aria-label="Documento original">{imgs.map(x => <img key={x.u} src={x.u} alt={'Original: ' + x.n} />)}</div></>;
 }
 
-function EtapaSistema({ doc, tocar }: { doc: Doc; tocar: () => void }) {
+function EtapaSistema({ doc, tocar, confirmou }: { doc: Doc; tocar: () => void; confirmou: () => void }) {
   const L = doc.leitura!, d = L.crs, c = doc.crs, [aviso, setAviso] = useState(''), [gd, setGd] = useState('SAD69'), [gm, setGm] = useState<Msg>(NADA), pronto = Geo.isReady(c) && !!c.datum;
   const falta = [!d.datum && 'o datum', !d.zone && 'o fuso'].filter(Boolean).join(' nem '), tipo = !pronto || Geo.isLocal(c) ? '' : Geo.transformKind(c.datum);
   const mudar = (x: Parameters<typeof trocarSistema>[1]) => { trocarSistema(doc, x); setAviso(''); tocar(); };
@@ -231,18 +250,18 @@ function EtapaSistema({ doc, tocar }: { doc: Doc; tocar: () => void }) {
       <p className="hint">As grades oficiais do IBGE para SAD-69 e Córrego Alegre já vêm com o site. Use isto só para carregar outra versão. Vale até fechar a página.</p>
       <div className="row"><label className="field">Datum da grade <select value={gd} onChange={e => setGd(e.target.value)}>{['SAD69', 'SAD6996', 'CORREGO', 'CORREGO61'].map(k => <option key={k} value={k}>{Geo.DATUMS[k].label}</option>)}</select></label><input type="file" accept=".gsb" aria-label="Arquivo da grade NTv2" onChange={e => { grade(e.target.files?.[0]); e.target.value = ''; }} /></div><Status m={gm} />
     </details>
-    <div className="row gate"><Marca v={L.review.crs} disabled={!pronto} set={v => { L.review.crs = v; tocar(); }}><strong>Confirmo este sistema</strong></Marca></div>
+    <div className="row gate"><Marca v={L.review.crs} disabled={!pronto} set={v => { L.review.crs = v; tocar(); if (v) confirmou(); }}><strong>Confirmo este sistema</strong></Marca></div>
   </section>;
 }
 
-function EtapaConferir({ zn, doc, p, res, cfg, set, ver, corrigir }: { zn: Enquadramento | null; doc: Doc; p: Poligono; res: Avaliacao; cfg: Config; set: (x: Partial<Config>) => void; ver: (i: number) => void; corrigir: (x: NonNullable<Avaliacao['findings'][number]['fix']>) => void }) {
-  const c = res.check, n = c?.rows.filter(r => r.status !== 'none').length ?? 0, ruins = c?.rows.filter(r => r.status === 'fail').length ?? 0;
+function EtapaConferir({ sai, zn, doc, p, res, cfg, set, ver, corrigir }: { sai: (f: Formato) => Promise<boolean>; zn: Enquadramento | null; doc: Doc; p: Poligono; res: Avaliacao; cfg: Config; set: (x: Partial<Config>) => void; ver: (i: number) => void; corrigir: (x: NonNullable<Avaliacao['findings'][number]['fix']>) => void }) {
+  const { inc, obs } = separar([res]), c = res.check, n = c?.rows.filter(r => r.status !== 'none').length ?? 0, ruins = c?.rows.filter(r => r.status === 'fail').length ?? 0;
   const [txt, setTxt] = useState(''), [cmp, setCmp] = useState<Comparacao | null>(null), [m, setM] = useState<Msg>(NADA);
   function rodar(t: string) { try { const r = comparar(doc, res, t); setCmp(r); setM({ t: r.texto, ruim: !r.igual }); } catch (e) { setCmp(null); setM({ t: erro(e), ruim: true }); } }
   async function segundo(f: File[]) { if (!f.length) return; try { const r = await lerArquivos(f, { pages: '', forceOcr: false }, (_, x) => setM({ t: x + '…' })); setTxt(r.text); rodar(r.text); } catch (e) { setM({ t: erro(e), ruim: true }); } }
   const bloco = (t: string, b: string, s: string, k = '') => <div><span>{t}</span><b className={k}>{b}</b><small>{s}</small></div>;
   return <section className="block" id="s4">
-    <h2>4. Conferir</h2>
+    <h2>4. Relatório de inconsistências</h2>
     {c && <div className="summary">
       {bloco('Lados', n ? n - ruins + ' de ' + n + ' conferem' : 'Sem dados', c.mode === 'sgl' ? 'plano topográfico local' : 'plano da projeção', !n ? '' : ruins ? 'fail' : 'ok')}
       {bloco('Área calculada', F(c.area, 2) + ' m²', p.area ? 'documento: ' + F(p.area, 2) + ' m²' : 'não consta no texto', p.area ? (Math.abs(c.area - p.area) <= c.tolArea + (p.areaRes || 0) ? 'ok' : 'fail') : '')}
@@ -255,11 +274,15 @@ function EtapaConferir({ zn, doc, p, res, cfg, set, ver, corrigir }: { zn: Enqua
       <label className="field">Tolerância de azimute (seg.) <Entrada valor={cfg.tolA} placeholder="automática" inputMode="decimal" size={9} gravar={tolA => { if (!numeroOuVazio(tolA)) return false; set({ tolA }); }} /></label>
     </div>
     {c && <p className="hint">Tolerância aplicada: {F(c.tolDist, 3)} m por lado (informada mais o arredondamento das coordenadas). O azimute considera o comprimento de cada lado.</p>}
-    <div className="table-wrap"><table id="findings"><thead><tr>{['Nº', 'Documento', 'Inconsistência', 'Fundamento', 'Gravidade', 'Providência'].map(t => <th key={t}>{t}</th>)}</tr></thead><tbody>
-      {res.findings.length ? res.findings.map((f, k) => <tr key={k}><td>{k + 1}</td><td className="txt wrap">{doc.arquivo}</td>
+    <h3>{contagem(inc)}</h3>
+    {inc.length > 0 && <div className="table-wrap"><table id="findings"><thead><tr>{['Nº', 'Inconsistência', 'Fundamento', 'Gravidade', 'Providência sugerida'].map(t => <th key={t}>{t}</th>)}</tr></thead><tbody>
+      {inc.map((f, k) => <tr key={k}><td>{k + 1}</td>
         <td className="txt wrap">{f.what}{f.fix && <button className="fix" onClick={() => corrigir(f.fix!)}>{f.fix.label}</button>}{f.at != null && <button className="link" onClick={() => ver(f.at!)}>Ver na tabela</button>}</td>
-        <td className="txt wrap">{f.basis}</td><td className={'txt sev-' + f.sev[0]}>{f.sev}</td><td className="txt wrap">{f.action}</td></tr>) : <tr><td colSpan={6} className="txt ok">Nenhuma inconsistência encontrada.</td></tr>}
-    </tbody></table></div>
+        <td className="txt wrap">{f.basis}</td><td className={'txt sev-' + f.sev[0]}>{f.sev}</td><td className="txt wrap">{f.action}</td></tr>)}
+    </tbody></table></div>}
+    {obs.length > 0 && <details><summary>Observações ({obs.length})</summary><ul>{obs.map((f, k) => <li key={k}>{f.what}{f.at != null && <button className="link" onClick={() => ver(f.at!)}>Ver na tabela</button>}</li>)}</ul></details>}
+    <p className="hint">O relatório traz as inconsistências, a comparação entre documento e cálculo, as correções feitas e a tabela de vértices. Word e Excel podem ser editados.</p>
+    <div className="row"><Baixar fn={() => sai('reldocx')}>Baixar relatório em Word</Baixar><Baixar fn={() => sai('relxlsx')}>Baixar relatório em Excel</Baixar><Baixar fn={() => sai('relpdf')}>Baixar relatório em PDF</Baixar></div>
     <h3>Zoneamento</h3>
     {!zn ? <p className="hint">{temKml(doc.crs) ? 'Indisponível: as zonas não foram carregadas ou o perímetro ainda não tem posição calculada.' : 'Depende de um sistema de coordenadas com posição no mapa.'}</p> : <>
       <p className="zona"><b>{textoZonas(zn)}</b></p>

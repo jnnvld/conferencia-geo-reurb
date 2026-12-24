@@ -67,6 +67,6 @@ export function tabela(S: FormaCad[], crs: Crs, conf: string[][] = []): string {
   });
   pol.forEach((s, i) => dado((i + 1) + (s.name || s.layer ? ' - ' + (s.name || s.layer) : ''), verts(s), !!s.closed, s.nomes ?? [], conf[i] ?? [])); if (!pol.length) S.filter(s => s.kind === 'point').forEach(s => { const g = local ? null : Geo.toGeo(s.pts[0][0], s.pts[0][1], crs), n4 = (x: number) => x.toFixed(4).replace('.', ','); L.push(['', s.name, n4(s.pts[0][0]), n4(s.pts[0][1]), ...(g ? [g.lat.toFixed(9).replace('.', ','), g.lon.toFixed(9).replace('.', ',')] : []), '', '', '', '', '']); });
   if (L.length < 2) throw new Error('Não há linhas, polígonos nem pontos para a tabela.');
-  const cel = (s: string) => { const t = /^[=+@]/.test(s) || /^-(?!\d)/.test(s) ? "'" + s : s; return /[;"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; return '\ufeffSistema de coordenadas: ' + (local ? 'local, arbitrário' : Geo.describe(crs)) + '\r\n' + L.map(r => r.map(cel).join(';')).join('\r\n') + '\r\n';
+  const cel = (s: string) => { const t = /^[=+@]/.test(s) || /^-(?!\d)/.test(s) ? "'" + s : s; return /[;"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; return '\ufeffSistema de coordenadas: ' + (local && !crs.falta ? 'local, arbitrário' : Geo.describe(crs)) + '\r\n' + L.map(r => r.map(cel).join(';')).join('\r\n') + '\r\n';
 }
 

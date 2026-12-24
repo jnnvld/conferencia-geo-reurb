@@ -314,7 +314,7 @@ function fmt(x, dec) {
   return (x < 0 && Number(x.toFixed(dec)) !== 0 ? '-' : '') + p[0].replace(/\B(?=(\d{3})+$)/g, '.') + (p[1] ? ',' + p[1] : '');
 }
 function describe(crs) {
-  if (isLocal(crs)) return 'Sistema local / arbitrário';
+  if (crs?.falta) return crs.falta; if (isLocal(crs)) return 'Sistema local / arbitrário';
   const mc = centralMeridian(crs.zone);
   return DATUMS[crs.datum].label + ' / UTM fuso ' + crs.zone + (crs.south ? 'S' : 'N') + ' (MC ' + Math.abs(mc) + '°' + (mc < 0 ? 'W' : 'E') + (epsg(crs) ? ', EPSG:' + epsg(crs) : '') + ')';
 }

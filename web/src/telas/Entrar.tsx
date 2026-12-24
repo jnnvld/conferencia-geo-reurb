@@ -1,0 +1,37 @@
+/* Entrada: login, troca da senha provisória e ativação do primeiro administrador (endereço com #ativar). */
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { erro } from '../lib/arquivos';
+import { anotar } from '../lib/historico';
+import { contas, entrar, sair, trocarSenha, type Perfil } from '../lib/nuvem';
+import { Senha, Status, type Msg } from './pecas';
+
+const REGRA = 'Use pelo menos 10 caracteres.';
+export function Entrar({ trocar, motivo }: { trocar: Perfil | null; motivo: string }) {
+  const [ativar, setAtivar] = useState(location.hash === '#ativar'); useEffect(() => { const f = () => setAtivar(location.hash === '#ativar'); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  return <main className="entrada"><h1>Conferência Geo REURB</h1><p className="hint">Conferência técnica de certidões e memoriais descritivos</p>
+    {trocar ? <Trocar eu={trocar} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
+    <p className="hint">O que você fizer no site fica registrado na sua conta: documentos lidos, correções e arquivos gerados. O administrador vê os registros de todos. O arquivo da certidão e o texto dela não são enviados.</p></main>;
+}
+function Formulario({ titulo, botao, enviar, inicial = '', children }: { titulo: string; botao: string; enviar: () => Promise<void>; inicial?: string; children: ReactNode }) {
+  const [m, setM] = useState<Msg>({ t: inicial, ruim: !!inicial }), [vai, setVai] = useState(false); useEffect(() => { if (inicial) setM({ t: inicial, ruim: true }); }, [inicial]);
+  const mandar = async (e: FormEvent) => { e.preventDefault(); if (vai) return; setVai(true); setM({ t: 'Aguarde…' }); try { await enviar(); setM({ t: '' }); } catch (x) { setM({ t: erro(x), ruim: true }); } finally { setVai(false); } };
+  return <form onSubmit={mandar}><h2>{titulo}</h2>{children}<button className="primary" type="submit" disabled={vai}>{botao}</button><Status m={m} /></form>;
+}
+function Login({ motivo }: { motivo: string }) {
+  const [email, setEmail] = useState(''), [senha, setSenha] = useState('');
+  return <Formulario titulo="Entrar" botao="Entrar" inicial={motivo} enviar={async () => { const p = await entrar(email, senha); if (!p.trocar_senha) anotar('Entrou'); }}>
+    <label className="field">E-mail<input type="email" required value={email} autoComplete="username" autoCapitalize="none" onChange={e => setEmail(e.target.value)} /></label><Senha rotulo="Senha" v={senha} set={setSenha} />
+    <p className="hint">Sem conta ou esqueceu a senha? Peça ao administrador.</p></Formulario>;
+}
+function Trocar({ eu }: { eu: Perfil }) {
+  const [a, setA] = useState(''), [n, setN] = useState(''), [r, setR] = useState('');
+  return <><Formulario titulo="Escolha a sua senha" botao="Salvar e entrar" enviar={async () => { if (n !== r) throw new Error('As duas senhas novas estão diferentes.'); await trocarSenha(a, n); anotar('Entrou', 'primeiro acesso com a senha própria'); }}>
+    <p>{eu.nome}, a senha que você recebeu é provisória. {REGRA}</p><input type="email" hidden readOnly value={eu.email} autoComplete="username" /><Senha rotulo="Senha provisória" v={a} set={setA} /><Senha nova rotulo="Senha nova" v={n} set={setN} /><Senha nova rotulo="Repita a senha nova" v={r} set={setR} /></Formulario><button className="link" onClick={() => sair()}>Entrar com outra conta</button></>;
+}
+function Ativar() {
+  const [d, setD] = useState({ codigo: '', nome: '', email: '', senha: '' }), [r, setR] = useState(''), m = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
+  return <><Formulario titulo="Criar a conta de administrador" botao="Criar conta e entrar" enviar={async () => { if (d.senha !== r) throw new Error('As duas senhas estão diferentes.'); await contas('ativar', d); history.replaceState(null, '', location.pathname); await entrar(d.email, d.senha); anotar('Entrou', 'conta de administrador criada'); }}>
+    <p className="hint">Só funciona uma vez, com o código de ativação. Depois, as outras contas são criadas na aba Usuários.</p>
+    <label className="field">Código de ativação<input required value={d.codigo} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={m('codigo')} /></label><label className="field">Nome<input required value={d.nome} autoComplete="name" onChange={m('nome')} /></label><label className="field">E-mail<input type="email" required value={d.email} autoComplete="username" autoCapitalize="none" onChange={m('email')} /></label>
+    <Senha nova rotulo="Senha" v={d.senha} set={senha => setD({ ...d, senha })} /><Senha nova rotulo="Repita a senha" v={r} set={setR} /><p className="hint">{REGRA}</p></Formulario><a href="#">Já tenho conta</a></>;
+}

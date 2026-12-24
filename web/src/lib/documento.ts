@@ -7,9 +7,9 @@ import { montarPlanta, type DadosPlanta } from '../motor/planta.js';
 import { deslocar, divergente, duvidosa, temNumero, type Palavra } from './duvidas';
 import type { Ajuste, Avaliacao, Crs, Leitura, Poligono, Vertice } from '../motor/tipos';
 
-export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; conf: boolean; table: boolean; quem: string; folha: string; plantaEscala: string }
-export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, conf: true, table: true, quem: '', folha: 'A3', plantaEscala: '' };
-export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta }
+export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; conf: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
+export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, conf: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
+export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][] }
 export interface LeituraOcr { paginas: number; conf: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 export type Campo = 'name' | 'e' | 'n' | 'az' | 'dist' | 'conf';
 export const ROTULO: Record<Campo, string> = { name: 'Nome', e: 'E', n: 'N', az: 'Azimute', dist: 'Distância', conf: 'Confrontante' };
@@ -138,17 +138,24 @@ export function trocarSistema(d: Doc, c: Partial<Crs>) { d.crs = { ...d.crs, ...
 
 export const avaliar = (d: Doc, p: Poligono, c: Config) => Conf.evaluate(p, d.crs, d.leitura!, { mode: c.mode, tol: tolerancia(c) });
 function opcoes(d: Doc, r: Avaliacao, c: Config): OpcoesCena {
-  const k = r.check!; return { grid: c.grid, gridStep: numero(c.gridStep) || null, scale: numero(c.scale) || null, geoGrid: c.geo, labels: c.labels, conf: c.conf, table: c.table, title: d.titulo.trim() || 'PERÍMETRO', area: k.area, perimeter: k.perimeter, mode: k.mode, rows: k.rows, origin: Conf.crsOrigin(d.leitura!, d.crs) };
+  const k = r.check!; return { grid: c.grid, gridStep: numero(c.gridStep) || null, scale: numero(c.scale) || null, geoGrid: c.geo, labels: c.labels, conf: c.conf, table: c.table, title: d.titulo.trim() || 'PERÍMETRO', area: k.area, perimeter: k.perimeter, mode: k.mode, rows: k.rows, origin: Conf.crsOrigin(d.leitura!, sistema(d)) };
 }
-const sistema = (d: Doc): Crs => (Geo.isReady(d.crs) ? d.crs : { datum: 'LOCAL', zone: 0, south: true });
+const SEM = (falta: string): Crs => ({ datum: 'LOCAL', zone: 0, south: true, falta });
+/** Sistema com que os arquivos saem. Sem datum e fuso, ou com números que não são UTM, saem as coordenadas do documento, sem posição no mapa. */
+export function sistema(d: Doc): Crs {
+  if (!Geo.isReady(d.crs)) return SEM('Datum e fuso não informados'); if (Geo.isLocal(d.crs)) return d.crs;
+  return d.leitura?.polygons.some(p => p.vertices.some(v => v.e < 1e5 || v.e > 9e5 || v.n < 0 || v.n > 1e7)) ? SEM('Coordenadas fora da faixa UTM do sistema informado') : d.crs;
+}
 export const cena = (d: Doc, p: Poligono, r: Avaliacao, c: Config) => Cad.buildScene(p.vertices, sistema(d), opcoes(d, r, c));
 export const planta = (d: Doc, p: Poligono, r: Avaliacao, c: Config) => montarPlanta(p.vertices, sistema(d), { ...opcoes(d, r, c), scale: numero(c.plantaEscala) || null, folha: c.folha, dados: d.dados, who: d.leitura!.review.who, date: new Date().toLocaleDateString('pt-BR') });
-/** Motivos que ainda impedem exportar; lista vazia libera. */
+/** O que falta para gerar; lista vazia libera. Inconsistência não trava: ela vai para o relatório. */
 export function travas(d: Doc, r: Avaliacao, temCena: boolean): string[] {
   const v = d.leitura!.review, out: string[] = [];
-  if (mudouTexto(d)) out.push('ler as coordenadas de novo, porque o texto mudou (etapa 1)'); if (!v.table) out.push('marcar a revisão da tabela (etapa 2)'); if (!v.crs || !Geo.isReady(d.crs)) out.push('confirmar o sistema (etapa 3)');
-  if (r.blocked) out.push('resolver a inconsistência impeditiva (etapa 4)'); else if (!temCena) out.push('corrigir a malha ou a escala'); return out;
+  if (mudouTexto(d)) out.push('ler as coordenadas de novo, porque o texto mudou (etapa 1)'); if (!v.comoEsta) { if (!v.table) out.push('marcar a revisão da tabela (etapa 2)'); if (!v.crs || !Geo.isReady(d.crs)) out.push('confirmar o sistema (etapa 3)'); }
+  if (!r.check) out.push('completar a coordenada que falta (etapa 2)'); else if (!temCena) out.push('corrigir a malha ou a escala'); return out;
 }
+/** Libera os arquivos com os dados como foram lidos, por decisão de quem confere. */
+export function aceitarComoEsta(d: Doc, quem: string) { const v = d.leitura!.review; v.comoEsta = true; v.who = quem.trim(); }
 export const temKml = (c: Crs) => Geo.isReady(c) && !Geo.isLocal(c) && Geo.transformKind(c.datum) !== 'sem-grade';
 
 /** Matrícula e nome do imóvel, sem confundir com os dos confrontantes. */
