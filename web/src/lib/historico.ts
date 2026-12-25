@@ -4,7 +4,7 @@ import type { Avaliacao, Leitura } from '../motor/tipos';
 import { avaliar, CONFIG, novoDoc, poligono, TEXTO, type Config, type Doc } from './documento';
 import type { Conversao } from './exportar';
 import { duvidasAbertas } from './relatorio';
-import { buscar, guardar, juntarOriginal } from './guarda';
+import { buscar, esquecer, guardar, juntarOriginal } from './guarda';
 import { ErroServidor, perfil, registrarNoServidor } from './nuvem';
 
 export const FORA = 'trecho do documento não guardado no histórico', EXEMPLO = 'exemplo fictício', LIMITE = 1_000_000;
@@ -39,8 +39,11 @@ interface Marca { id: string; ultimo: string; versao: string; /** Versões que e
 const marcas = new WeakMap<object, Marca>();
 /** Continua o mesmo registro ao reabrir pelo histórico. */
 export const ligar = (o: object, id: string, contem: string[] = []) => { marcas.set(o, { id, ultimo: '', versao: '', contem }); };
+/** Depois de excluído, continuar no documento aberto cria outro registro em vez de trazer o antigo de volta. */
+const excluidos = new Set<string>(); export const aoExcluir = (id: string) => { excluidos.add(id); void esquecer(id); };
+const marcaDe = (o: object) => { const m = marcas.get(o); if (m && excluidos.has(m.id)) { marcas.delete(o); return undefined; } return m; };
 /** Atualiza a cópia deste aparelho. */
-export function copiar(d: Doc, cfg: Config) { const u = perfil(), m = marcas.get(d); if (u && m && d.leitura && d.arquivo !== EXEMPLO) void guardar(u.id, m.id, m.contem, d, cfg); }
+export function copiar(d: Doc, cfg: Config) { const u = perfil(), m = marcaDe(d); if (u && m && d.leitura && d.arquivo !== EXEMPLO) void guardar(u.id, m.id, m.contem, d, cfg); }
 /** Abre um documento do histórico. Se este aparelho tem a cópia, voltam o original, os recortes e as correções ainda não enviadas. */
 export async function reabrirDoc(id: string, versao: string, g: Guardado, meu: boolean): Promise<{ doc: Doc; cfg: Config }> {
   const r = restaurar(g), u = perfil(), c = meu && u ? await buscar(u.id, id) : null; if (!meu) return r;
@@ -48,7 +51,7 @@ export async function reabrirDoc(id: string, versao: string, g: Guardado, meu: b
   if (c) juntarOriginal(r.doc, c.doc); ligar(r.doc, id, [versao]); return r; // alterado em outro aparelho: valem os dados do servidor, com o original daqui
 }
 function versionar(o: object, dados: Dados): { id: string; versao: { id: string; dados?: Dados } | null } {
-  let m = marcas.get(o); if (!m) marcas.set(o, m = { id: crypto.randomUUID(), ultimo: '', versao: '', contem: [] });
+  let m = marcaDe(o); if (!m) marcas.set(o, m = { id: crypto.randomUUID(), ultimo: '', versao: '', contem: [] });
   const j = JSON.stringify(dados); if (j.length > LIMITE) return { id: m.id, versao: null }; if (j === m.ultimo) return { id: m.id, versao: { id: m.versao } }; // nada mudou: aponta para a versão já enviada
   m.ultimo = j; m.versao = crypto.randomUUID(); m.contem = [...m.contem, m.versao]; return { id: m.id, versao: { id: m.versao, dados: JSON.parse(j) as Dados } };
 }

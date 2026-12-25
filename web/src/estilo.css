@@ -71,6 +71,7 @@ button.primary{position:relative;overflow:hidden;isolation:isolate;background:va
 button.primary::before{content:"";position:absolute;inset:-1px;z-index:-1;background:var(--accent-d);transform:scaleX(0);transform-origin:left;transition:transform .28s ease-out}
 button.primary:hover:not(:disabled){background:var(--accent);border-color:var(--accent-d)}
 button.primary:hover:not(:disabled)::before{transform:none}
+button.perigo{color:var(--bad)}
 button.link{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px;padding-inline:6px;box-shadow:none!important}
 .baixar .seta{transition:transform .2s ease-out}
 .baixar:hover:not(:disabled) .seta{transform:translateY(2px)}

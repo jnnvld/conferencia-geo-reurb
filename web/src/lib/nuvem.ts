@@ -68,6 +68,7 @@ export const registrarNoServidor = (r: unknown) => autenticado('/rest/v1/rpc/reg
 /** O aceite só vale depois de gravado no servidor, na conta da pessoa e com a data de lá. */
 export async function aceitarTermos() { await registrarNoServidor({ evento: { id: crypto.randomUUID(), acao: ACEITE, detalhe: 'versão ' + VERSAO_TERMOS, em: new Date().toISOString() } }); if (sessao) guardar({ ...sessao, perfil: { ...sessao.perfil, termos: VERSAO_TERMOS } }); }
 export const excluirNoServidor = (id: string) => autenticado('/rest/v1/conferencias?id=eq.' + id, { metodo: 'DELETE' });
+export const arquivarNoServidor = (id: string, sim: boolean) => autenticado('/rest/v1/conferencias?id=eq.' + id, { metodo: 'PATCH', corpo: { arquivado_em: sim ? new Date().toISOString() : null } });
 export async function contas(acao: string, d: Record<string, unknown> = {}): Promise<{ senha?: string }> { const o = { metodo: 'POST', corpo: { acao, ...d } }, r = acao === 'ativar' ? await pedir('/functions/v1/contas', o) : await autenticado('/functions/v1/contas', o); if (!r.ok) return recusa(r); return json(r); }
 /** Sem id, edita a própria conta. O perfil guardado aqui é lido de novo do servidor. */
 export async function salvarDados(id: string | null, d: Record<string, string>, atual?: string) { await contas('dados', { ...d, ...(id && { id }), ...(atual !== undefined && { atual }) }); if (!id) await revalidar(); }
