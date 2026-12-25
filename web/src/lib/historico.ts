@@ -4,6 +4,7 @@ import type { Avaliacao, Leitura } from '../motor/tipos';
 import { avaliar, CONFIG, novoDoc, poligono, TEXTO, type Config, type Doc } from './documento';
 import type { Conversao } from './exportar';
 import { duvidasAbertas } from './relatorio';
+import { buscar, guardar, juntarOriginal } from './guarda';
 import { ErroServidor, perfil, registrarNoServidor } from './nuvem';
 
 export const FORA = 'trecho do documento não guardado no histórico', EXEMPLO = 'exemplo fictício', LIMITE = 1_000_000;
@@ -19,7 +20,7 @@ export function resumir(d: Doc, cfg: Config): Guardado {
   x.crs.evidence = {}; x.notes = x.notes.map(semCpf); x.crs.notes = x.crs.notes.map(semCpf);
   x.review.log = x.review.log.map(l => ({ ...l, source: FORA, ...(l.field === TEXTO ? { read: FORA, value: FORA } : { read: semCpf(l.read), value: semCpf(l.value) }) }));
   x.polygons.forEach(p => p.vertices.forEach(v => { delete v.pos; delete (v as { legPos?: unknown }).legPos; v.conf = semCpf(v.conf ?? ''); if (v.read?.conf) v.read.conf = semCpf(v.read.conf); }));
-  return { v: 1, tipo: 'conferencia', doc: { arquivo: d.arquivo, titulo: d.titulo, ring: d.ring, crs: { ...d.crs }, dados: { ...d.dados }, duvidas: duvidasAbertas(d), leitura: x }, cfg: { ...cfg } };
+  return { v: 1, tipo: 'conferencia', doc: { arquivo: d.arquivo, titulo: d.titulo, ring: d.ring, crs: { ...d.crs }, dados: { ...d.dados, ...(d.dados.proprietario && { proprietario: semCpf(d.dados.proprietario) }) }, duvidas: duvidasAbertas(d), leitura: x }, cfg: { ...cfg } };
 }
 export function restaurar(g: Guardado): { doc: Doc; cfg: Config } { const c = structuredClone(g); return { doc: novoDoc({ ...c.doc, reaberto: true }), cfg: { ...CONFIG, ...c.cfg } }; }
 export const situacao = (d: Doc, r: Avaliacao | null) => {
@@ -34,14 +35,22 @@ export function expira(ultimoUso: string, agora = new Date()): { data: Date; dia
   const z = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()); return { data: d, dias: Math.round((z(d) - z(agora)) / 864e5) };
 }
 
-interface Marca { id: string; ultimo: string; versao: string }
+interface Marca { id: string; ultimo: string; versao: string; /** Versões que esta cópia já contém. */ contem: string[] }
 const marcas = new WeakMap<object, Marca>();
 /** Continua o mesmo registro ao reabrir pelo histórico. */
-export const ligar = (o: object, id: string) => { marcas.set(o, { id, ultimo: '', versao: '' }); };
+export const ligar = (o: object, id: string, contem: string[] = []) => { marcas.set(o, { id, ultimo: '', versao: '', contem }); };
+/** Atualiza a cópia deste aparelho. */
+export function copiar(d: Doc, cfg: Config) { const u = perfil(), m = marcas.get(d); if (u && m && d.leitura && d.arquivo !== EXEMPLO) void guardar(u.id, m.id, m.contem, d, cfg); }
+/** Abre um documento do histórico. Se este aparelho tem a cópia, voltam o original, os recortes e as correções ainda não enviadas. */
+export async function reabrirDoc(id: string, versao: string, g: Guardado, meu: boolean): Promise<{ doc: Doc; cfg: Config }> {
+  const r = restaurar(g), u = perfil(), c = meu && u ? await buscar(u.id, id) : null; if (!meu) return r;
+  if (c?.versoes.includes(versao)) { ligar(c.doc, id, c.versoes); return { doc: c.doc, cfg: { ...CONFIG, ...c.cfg } }; }
+  if (c) juntarOriginal(r.doc, c.doc); ligar(r.doc, id, [versao]); return r; // alterado em outro aparelho: valem os dados do servidor, com o original daqui
+}
 function versionar(o: object, dados: Dados): { id: string; versao: { id: string; dados?: Dados } | null } {
-  let m = marcas.get(o); if (!m) marcas.set(o, m = { id: crypto.randomUUID(), ultimo: '', versao: '' });
+  let m = marcas.get(o); if (!m) marcas.set(o, m = { id: crypto.randomUUID(), ultimo: '', versao: '', contem: [] });
   const j = JSON.stringify(dados); if (j.length > LIMITE) return { id: m.id, versao: null }; if (j === m.ultimo) return { id: m.id, versao: { id: m.versao } }; // nada mudou: aponta para a versão já enviada
-  m.ultimo = j; m.versao = crypto.randomUUID(); return { id: m.id, versao: { id: m.versao, dados: JSON.parse(j) as Dados } };
+  m.ultimo = j; m.versao = crypto.randomUUID(); m.contem = [...m.contem, m.versao]; return { id: m.id, versao: { id: m.versao, dados: JSON.parse(j) as Dados } };
 }
 const evento = (acao: string, detalhe: string, formato?: string) => ({ id: crypto.randomUUID(), acao, detalhe: semCpf(detalhe).slice(0, 500), formato: formato ?? null, em: new Date().toISOString() });
 
@@ -49,6 +58,7 @@ export function anotar(acao: string, detalhe = '', formato?: string) { enfileira
 export function anotarDoc(acao: string, d: Doc, cfg: Config, detalhe = '', formato?: string) {
   if (d.arquivo === EXEMPLO || !d.leitura) return; const g = resumir(d, cfg), v = versionar(d, g), p = poligono(d), r = p && avaliar(d, p, cfg);
   enfileirar({ conferencia: { id: v.id, tipo: 'conferencia', arquivo: semCpf(d.arquivo), titulo: d.titulo, matricula: d.dados.matricula, imovel: d.dados.imovel, sistema: Geo.isReady(d.crs) ? Geo.describe(d.crs) : '', area: r?.check?.area ?? null, vertices: p?.vertices.length ?? null, situacao: situacao(d, r) }, versao: v.versao, evento: evento(acao, detalhe, formato) });
+  copiar(d, cfg);
 }
 export function anotarConv(acao: string, o: object, c: Conversao, detalhe = '', formato?: string) {
   const v = versionar(o, { v: 1, tipo: 'conversao', conv: c });

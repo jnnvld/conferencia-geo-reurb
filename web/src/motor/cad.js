@@ -2,7 +2,7 @@
 import { Geo } from './geo.js';
 import { parseXml } from './xml.js';
 import { textWidth } from './pdf.js';
-const LAYERS = { PERIMETRO: 7, LOTES: 2, VERTICES: 1, TEXTO_VERTICES: 1, COTAS: 4, AZIMUTES: 3, CONFRONTANTES: 30, MALHA: 8, TEXTO_MALHA: 8, TABELA: 7, CARIMBO: 7, FOLHA: 7 };
+const LAYERS = { PERIMETRO: 7, LOTES: 2, VERTICES: 1, TEXTO_VERTICES: 1, COTAS: 4, AZIMUTES: 3, CONFRONTANTES: 30, IDENTIFICACAO: 5, MALHA: 8, TEXTO_MALHA: 8, TABELA: 7, CARIMBO: 7, FOLHA: 7 };
 const SCALES = [100, 200, 250, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 7500, 10000, 15000, 20000, 25000, 50000, 100000, 250000];
 const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
 let DEV = 0.01; // desvio máximo ao converter curvas em segmentos (m)
@@ -44,6 +44,19 @@ function buildScene(v, crs, o) {
       placed.push(B); text(layer, q.x, q.y, s, size * k, q.rot, q.ha, q.va); return;
     }
     omitted++;
+  };
+  /** Identificação dentro do imóvel, no ponto livre mais perto do centro; em lote estreito, gira com o lado maior. */
+  const noCentro = (blocos, tamanhos = [1.2, 1, 0.8, 0.65, 0.5], perto = 1) => {
+    const quebra = n => blocos.flatMap(s => s.split(/\s+/).reduce((l, w) => { const u = l[l.length - 1]; if (u && (u + ' ' + w).length <= n) l[l.length - 1] = u + ' ' + w; else l.push(w); return l; }, []));
+    const junta = n => blocos.reduce((l, s) => { const u = l[l.length - 1]; if (u && (u + ' - ' + s).length <= n) l[l.length - 1] = u + ' - ' + s; else l.push(s); return l; }, []), jeitos = [quebra(32), junta(48), junta(75), junta(130)]; // em lote estreito, menos linhas e mais compridas
+    const c = centro(D), M = D.reduce((m, p, i) => { const g = Geo.polar(p, D[(i + 1) % D.length]); return g.dist > m.dist ? g : m; }, { dist: 0, az: 90 }), B = bbox(D), G = [[c.e, c.n]]; let giro = 90 - M.az; while (giro > 90.001) giro -= 180; while (giro < -89.999) giro += 180;
+    for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const e = B.x0 + (B.x1 - B.x0) * i / 16, n = B.y0 + (B.y1 - B.y0) * j / 16; if (inside(D, e, n) && Math.hypot(e - c.e, n - c.n) < span(D) * perto) G.push([e, n]); } G.sort((a, b) => Math.hypot(a[0] - c.e, a[1] - c.n) - Math.hypot(b[0] - c.e, b[1] - c.n));
+    for (const k of tamanhos) for (const linhas of jeitos) for (const rot of [0, giro]) for (const [x, y] of G) {
+      const z = tx * k, a = rot * Math.PI / 180, L = linhas.map((s, i) => { const d = ((linhas.length - 1) / 2 - i) * z * 1.75; return { x: x - Math.sin(a) * d, y: y + Math.cos(a) * d, s, rot, ha: 1, va: 2 }; }), C = L.map(q => caixa(q, q.s, z));
+      if (C.some(q => q.some(p => !inside(D, p[0], p[1])) || divisas.some(P => hit(P, q)) || placed.some(P => hit(P, q)))) continue;
+      L.forEach((q, i) => { placed.push(C[i]); text('IDENTIFICACAO', q.x, q.y, q.s, z, rot, 1, 2); }); return true;
+    }
+    return false;
   };
   const b = bbox(D), pad = Math.max(step * 0.35, h * 6);
   const fr = o.frame, x0 = fr ? fr.x0 : Math.floor((b.x0 - pad) / step) * step, x1 = fr ? fr.x1 : Math.ceil((b.x1 + pad) / step) * step, y0 = fr ? fr.y0 : Math.floor((b.y0 - pad) / step) * step, y1 = fr ? fr.y1 : Math.ceil((b.y1 + pad) / step) * step, frame = { x0, x1, y0, y1 };
@@ -89,7 +102,13 @@ function buildScene(v, crs, o) {
   const along = (i, inner, gaps) => z => {
     return gaps.flatMap(k => [0.5, 0.35, 0.65, 0.25, 0.75].map(t => { const g = Geo.sideAt(v, i, t), sd = (g.az + (ccw === inner ? -90 : 90)) * Math.PI / 180; let rot = 90 - g.az; while (rot > 90.001) rot -= 180; while (rot < -89.999) rot += 180; return { x: g.e + Math.sin(sd) * tx * z * k, y: g.n + Math.cos(sd) * tx * z * k, rot, ha: 1, va: 2 }; }));
   };
-  if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', tx * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), tx * 0.8, along(i, true, [2.5, 3.8])); });
+  const cotas = () => { if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', tx * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), tx * 0.8, along(i, true, [2.5, 3.8])); }); };
+  // a identificação fica no centro no maior tamanho que não desloca as medidas ou, em lote apertado, que não tira nenhuma; se não houver, vai para o espaço que sobrar
+  if (o.centro?.length) {
+    const volta = [S.length, placed.length, omitted], desfaz = () => { S.length = volta[0]; placed.length = volta[1]; omitted = volta[2]; }; cotas(); const falta = omitted, pos = () => JSON.stringify(S.slice(volta[0]).filter(i => i.layer !== 'IDENTIFICACAO')), livre = pos();
+    const tenta = (ks, mexe) => ks.some(k => { desfaz(); if (!noCentro(o.centro, [k], 0.12)) return false; cotas(); return omitted <= falta && (mexe || pos() === livre); });
+    if (!tenta([1.2, 1, 0.8, 0.65], false) && !tenta([1, 0.8, 0.65, 0.5], true)) { desfaz(); cotas(); if (!noCentro(o.centro)) omitted++; }
+  } else cotas();
   if (o.conf !== false) confRuns(v).forEach(r => place('CONFRONTANTES', r.s, tx, along(r.i, false, [1.6, 2.8, 4.2])));
   cruzes.forEach(q => { if (placed.some(P => hit(P, q.B)) || v.some(p => Math.hypot(p.e - q.x, p.n - q.y) < q.c)) return; line(M, q.x - q.c, q.y, q.x + q.c, q.y); line(M, q.x, q.y - q.c, q.x, q.y + q.c); }); // a malha dá lugar ao texto
   if (o.bare) return { items: S, scale, step, omitted, layers: LAYERS };
@@ -112,6 +131,13 @@ function buildScene(v, crs, o) {
   return { items: S, scale, step, omitted, layers: LAYERS };
 }
 function inside(v, x, y) { let c = false; for (let i = 0, j = v.length - 1; i < v.length; j = i++) if ((v[i].n > y) !== (v[j].n > y) && x < (v[j].e - v[i].e) * (y - v[i].n) / (v[j].n - v[i].n) + v[i].e) c = !c; return c; }
+/** Ponto interno mais central: o centro da área ou, se ele cair fora ou perto demais da divisa, o ponto mais afastado delas. */
+function centro(v) {
+  const o = v[0]; let A = 0, x = 0, y = 0; v.forEach((p, i) => { const q = v[(i + 1) % v.length], a = p.e - o.e, b = p.n - o.n, c = q.e - o.e, d = q.n - o.n, k = a * d - c * b; A += k; x += (a + c) * k; y += (b + d) * k; });
+  const c = { e: o.e + x / (3 * A), n: o.n + y / (3 * A) }, folga = p => Math.min(...v.map((a, i) => { const b = v[(i + 1) % v.length], dx = b.e - a.e, dy = b.n - a.n, t = Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.e - a.e - t * dx, p.n - a.n - t * dy); }));
+  const B = bbox(v); let m = null, f = -1; for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) { const p = { e: B.x0 + (B.x1 - B.x0) * i / 24, n: B.y0 + (B.y1 - B.y0) * j / 24 }; if (inside(v, p.e, p.n)) { const q = folga(p); if (q > f) { f = q; m = p; } } }
+  return isFinite(c.e) && inside(v, c.e, c.n) && folga(c) > f * 0.4 ? c : m ?? { e: o.e, n: o.n };
+}
 function pickOutside(v, p, a, d) { return inside(v, p.e + Math.sin(a) * d * 0.5, p.n + Math.cos(a) * d * 0.5) ? a + Math.PI : a; }
 function confRuns(v) {
   const out = [], n = v.length; let i = 0;
@@ -299,8 +325,9 @@ const ll = (e, n, crs) => { const p = Geo.toWGS84(e, n, crs); return p.lon.toFix
 
 function kmlFromVertices(v, crs, o) {
   const c = v.map(p => ll(p.e, p.n, crs)), anel = Geo.densify(v).map(p => ll(p.e, p.n, crs));
-  return doc(o.title, '<Style id="p"><LineStyle><color>ff2a50ff</color><width>3</width></LineStyle><PolyStyle><color>332a50ff</color></PolyStyle></Style>\n<Style id="v"><IconStyle><scale>0.6</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>\n'
+  return doc(o.title, '<Style id="p"><LineStyle><color>ff2a50ff</color><width>3</width></LineStyle><PolyStyle><color>332a50ff</color></PolyStyle></Style>\n<Style id="v"><IconStyle><scale>0.6</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>\n<Style id="i"><IconStyle><scale>0</scale></IconStyle><LabelStyle><scale>1.1</scale></LabelStyle></Style>\n'
     + '<Placemark><name>' + esc(o.title) + '</name><description>' + esc('Área: ' + Geo.fmt(o.area / 1e4, 4) + ' ha. Perímetro: ' + Geo.fmt(o.perimeter, 2) + ' m. Origem: ' + Geo.describe(crs) + (o.origin ? ' (' + o.origin + ')' : '') + (Geo.transformKind(crs.datum) === 'parametros' ? '. ATENÇÃO: posição transformada por parâmetros, precisão da ordem de metros' : '') + '. SIRGAS 2000 e WGS 84 tratados como equivalentes para visualização.') + '</description><styleUrl>#p</styleUrl><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>' + anel.concat(anel[0]).join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n'
+    + (o.placa ? '<Placemark><name>' + esc(o.placa.nome) + '</name><description>' + esc(o.placa.linhas.join('\n')) + '</description><styleUrl>#i</styleUrl><Point><coordinates>' + ll(...(q => [q.e, q.n])(centro(Geo.densify(v))), crs) + '</coordinates></Point></Placemark>\n' : '')
     + '<Folder><name>Vértices</name>\n' + v.map((p, i) => '<Placemark><name>' + esc(p.name) + '</name><description>' + esc('E ' + Geo.fmt(p.e, 3) + ' / N ' + Geo.fmt(p.n, 3)) + '</description><styleUrl>#v</styleUrl><Point><coordinates>' + c[i] + '</coordinates></Point></Placemark>').join('\n') + '\n</Folder>\n');
 }
 // Os furos vêm logo depois do polígono a que pertencem.
@@ -386,5 +413,5 @@ function shapesToScene(S) {
 }
 
 // Cores para tela e PDF
-const THEME = { PERIMETRO: '#0f6b4c', VERTICES: '#b03a16', TEXTO_VERTICES: '#b03a16', COTAS: '#123c4e', AZIMUTES: '#5b4a8a', CONFRONTANTES: '#85540f', MALHA: '#9db0ac', TEXTO_MALHA: '#55696a', TABELA: '#24363c', CARIMBO: '#1d2f36', FOLHA: '#123c4e' };
-export const Cad = { curvas: (v, fechada) => Geo.flatten(v.map(p => [p[0], p[1]]), v.map(p => p[2]), fechada, 0.002), THEME, checkDXF, joinLines, readKML, furosDe, projetar, kmlToScene, shapesToScene, bbox, LAYERS, aci, autoScale, autoGrid, buildScene, writeDXF, readDXF, kmlFromVertices, kmlFromShapes };
+const THEME = { PERIMETRO: '#0f6b4c', VERTICES: '#b03a16', TEXTO_VERTICES: '#b03a16', COTAS: '#123c4e', AZIMUTES: '#5b4a8a', CONFRONTANTES: '#85540f', IDENTIFICACAO: '#0f6b4c', MALHA: '#9db0ac', TEXTO_MALHA: '#55696a', TABELA: '#24363c', CARIMBO: '#1d2f36', FOLHA: '#123c4e' };
+export const Cad = { centro, curvas: (v, fechada) => Geo.flatten(v.map(p => [p[0], p[1]]), v.map(p => p[2]), fechada, 0.002), THEME, checkDXF, joinLines, readKML, furosDe, projetar, kmlToScene, shapesToScene, bbox, LAYERS, aci, autoScale, autoGrid, buildScene, writeDXF, readDXF, kmlFromVertices, kmlFromShapes };

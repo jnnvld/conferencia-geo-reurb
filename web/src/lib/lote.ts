@@ -8,7 +8,7 @@ import { writePDF } from '../motor/pdf.js';
 import { MARCA } from '../motor/marca.js';
 import type { Avaliacao } from '../motor/tipos';
 import { erro, semAcento, zip, type Entrada } from './arquivos';
-import { avaliar, cena, planta, sistema, temKml, type Config, type Doc } from './documento';
+import { avaliar, cena, planta, sistema, temKml, type Config, type Doc, placa } from './documento';
 import { montarRelatorio, relatorioDocx, relatorioPdf, relatorioXlsx } from './relatorio';
 import { enquadrar, textoZonas } from './zonas';
 const F = Geo.fmt;
@@ -46,7 +46,7 @@ export async function montarLote(sits: Situacao[], cfg: Config, o: { original: b
         const c = res[i].check!, suf = l.polygons.length > 1 ? '_P' + (i + 1) : '', cam = nome + '/' + nome + suf;
         const titulo = d.dados.imovel + (d.dados.matricula ? ' - Matrícula ' + d.dados.matricula : '') + (suf ? ' - Perímetro ' + (i + 1) : ''), dd = { ...d, titulo };
         const dxf = Cad.writeDXF(cena(dd, p, res[i], livre), crs); Cad.checkDXF(dxf, p.vertices); files.push({ name: cam + '.dxf', data: dxf });
-        if (temKml(crs)) files.push({ name: cam + '.kml', data: Cad.kmlFromVertices(p.vertices, crs, { title: titulo, area: c.area, perimeter: c.perimeter, origin: Conf.crsOrigin(l, crs) }) });
+        if (temKml(crs)) files.push({ name: cam + '.kml', data: Cad.kmlFromVertices(p.vertices, crs, { title: titulo, area: c.area, perimeter: c.perimeter, origin: Conf.crsOrigin(l, crs), placa: placa(d) }) });
         if (o.planta) try { files.push({ name: cam + '_planta.pdf', data: writePDF(planta(dd, p, res[i], livre).sheets, Cad.THEME, titulo, MARCA) }); } catch (e) { obs.push('planta não gerada: ' + erro(e)); }
       });
       const rel = montarRelatorio(d, l.polygons.map((p, i) => ({ p, res: res[i] }))), bin = async (e: Entrada[]) => new Uint8Array(await zip(e).arrayBuffer());

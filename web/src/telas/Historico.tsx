@@ -4,8 +4,9 @@ import { Geo } from '../motor/geo.js';
 import { baixar, erro, nomeArquivo, zip, type Entrada } from '../lib/arquivos';
 import { avaliar, poligono, sistema, travas, type Config, type Doc } from '../lib/documento';
 import { CONVERSOES, converter, FORMATOS, gerar, podeGerar, type Arquivo, type Formato, type FormatoConv } from '../lib/exportar';
+import { esquecer, esquecerTudo, ocupado } from '../lib/guarda';
 import { garantirGrade } from '../lib/grades';
-import { anotar, anotarConv, anotarDoc, aoMudarFila, expira, ligar, MESES, restaurar, type Dados } from '../lib/historico';
+import { anotar, anotarConv, anotarDoc, aoMudarFila, expira, ligar, MESES, reabrirDoc, restaurar, type Dados } from '../lib/historico';
 import { excluirNoServidor, listar, type Perfil } from '../lib/nuvem';
 import { consulta, FILTROS, type Filtro } from '../lib/painel';
 import { carregarZonas } from '../lib/zonas';
@@ -28,8 +29,8 @@ async function abrirVersao(id: string): Promise<Dados> { let d = versoes.get(id)
 
 /** Última versão de uma conferência, pronta para abrir na tela; null quando é uma conversão. */
 export async function abrirUltima(id: string): Promise<{ doc: Doc; cfg: Config } | null> {
-  const d = (await listar<{ dados: Dados }>('versoes', 'select=dados&order=criado_em.desc&conferencia=eq.' + id, 0, 1)).l[0]?.dados; if (!d) throw new Error('Este documento não está mais no histórico.');
-  if (d.tipo !== 'conferencia') return null; const r = restaurar(d); ligar(r.doc, id); return r;
+  const v = (await listar<{ id: string; dados: Dados }>('versoes', 'select=id,dados&order=criado_em.desc&conferencia=eq.' + id, 0, 1)).l[0], d = v?.dados; if (!d) throw new Error('Este documento não está mais no histórico.');
+  if (d.tipo !== 'conferencia') return null; return reabrirDoc(id, v.id, d, true);
 }
 /** Como o histórico abre quando a pessoa vem da tela inicial. */
 export interface Inicial { filtro?: Filtro; foco?: string }
@@ -59,8 +60,17 @@ export function Historico({ eu, reabrir, inicial }: { eu: Perfil; reabrir: (d: D
       : modo === 'docs' ? <ul className="historico">{(l as Conf[]).map(c => <Documento key={c.id} c={c} jaAberto={c.id === foco} eu={eu} reabrir={reabrir} mudou={() => setVez(v => v + 1)} />)}</ul>
         : <div className="table-wrap"><table><thead><tr>{['Quando', ...(admin ? ['Usuário'] : []), 'Ação', 'Formato', 'Detalhe'].map(t => <th key={t}>{t}</th>)}</tr></thead><tbody>{(l as Ev[]).map(e => <tr key={e.id}><td className="txt">{quando(e.em)}</td>{admin && <td className="txt">{e.perfis?.nome}</td>}<td className="txt">{e.acao}</td><td className="txt">{e.formato}</td><td className="txt wrap">{e.detalhe}</td></tr>)}</tbody></table></div>}
     {l && l.length < total && <div className="row"><button onClick={mais}>Carregar mais ({total - l.length})</button></div>}
+    <NesteAparelho eu={eu} />
     <MinhaSenha />
   </>;
+}
+
+/** Originais guardados só neste aparelho, com a opção de apagar. */
+function NesteAparelho({ eu }: { eu: Perfil }) {
+  const [o, setO] = useState<{ n: number; bytes: number } | null>(null), ver = () => void ocupado(eu.id).then(setO); useEffect(ver, [eu.id]);
+  if (!o) return null;
+  return <details><summary>Originais guardados neste aparelho ({o.n})</summary><p className="hint">O arquivo enviado, o texto e os recortes ficam só neste navegador, para o documento reabrir completo. Não vão para o servidor nem para outros aparelhos. Em computador compartilhado, apague ao terminar; os dados conferidos continuam no histórico.</p>
+    {o.n > 0 && <div className="row"><button onClick={async () => { if (!confirm('Apagar deste aparelho ' + (o.n === 1 ? 'o original guardado' : 'os ' + o.n + ' originais guardados') + '? Os dados conferidos continuam no histórico.')) return; await esquecerTudo(eu.id); ver(); }}>Apagar originais deste aparelho ({F(o.bytes / 1048576, 1)} MB)</button></div>}</details>;
 }
 
 function Documento({ c, eu, reabrir, mudou, jaAberto }: { c: Conf; jaAberto?: boolean; eu: Perfil; reabrir: (d: Doc, cfg: Config) => void; mudou: () => void }) {
@@ -75,8 +85,8 @@ function Documento({ c, eu, reabrir, mudou, jaAberto }: { c: Conf; jaAberto?: bo
       baixar(a.dado, a.nome, a.mime); setM({ t: a.msg }); if (paraDrive) setDrive(a.nome); if (d.tipo === 'conversao' && meu) { ligar(d, c.id); anotarConv('Baixou de novo', d, d.conv, a.nome, rot); } if (!meu) anotar('Baixou do histórico de outro usuário', (c.perfis?.nome ?? '') + ': ' + a.nome, rot); return true;
     } catch (e) { setM({ t: erro(e), ruim: true }); return false; }
   }
-  async function abrir() { try { const d = await abrirVersao(ultima!); if (d.tipo !== 'conferencia') return; const { doc, cfg } = restaurar(d); if (meu) ligar(doc, c.id); reabrir(doc, cfg); } catch (e) { setM({ t: erro(e), ruim: true }); } }
-  async function excluir() { if (!confirm('Excluir do histórico "' + (c.titulo || c.arquivo) + '", com todas as versões e ações? Não há como desfazer.')) return; try { await excluirNoServidor(c.id); anotar('Excluiu do histórico', (c.matricula ? 'Matrícula ' + c.matricula : 'Documento') + ' de ' + (c.perfis?.nome ?? '')); mudou(); } catch (e) { setM({ t: erro(e), ruim: true }); } }
+  async function abrir() { try { const d = await abrirVersao(ultima!); if (d.tipo !== 'conferencia') return; const { doc, cfg } = await reabrirDoc(c.id, ultima!, d, meu); reabrir(doc, cfg); } catch (e) { setM({ t: erro(e), ruim: true }); } }
+  async function excluir() { if (!confirm('Excluir do histórico "' + (c.titulo || c.arquivo) + '", com todas as versões e ações? Não há como desfazer.')) return; try { await excluirNoServidor(c.id); void esquecer(c.id); anotar('Excluiu do histórico', (c.matricula ? 'Matrícula ' + c.matricula : 'Documento') + ' de ' + (c.perfis?.nome ?? '')); mudou(); } catch (e) { setM({ t: erro(e), ruim: true }); } }
   const fs = Object.entries(c.tipo === 'conversao' ? CONVERSOES : FORMATOS) as [Formato, { t: string }][], [mapa, setMapa] = useState(true); useEffect(() => { if (ultima) abrirVersao(ultima).then(d => setMapa(podeGerar('kml', d.tipo === 'conversao' ? d.conv.crs : sistema(restaurar(d).doc))), () => {}); }, [ultima]);
   return <li><details open={aberto} onToggle={e => setAberto(e.currentTarget.open)}><summary><strong>{c.imovel || c.titulo || c.arquivo}</strong>{c.matricula && ' · Matrícula ' + c.matricula}<small>{[admin && c.perfis?.nome, quando(c.atualizado_em), c.arquivo, c.area != null && F(c.area, 2) + ' m²', c.sistema].filter(Boolean).join(' · ')}</small><Prazo uso={c.atualizado_em} /><span className={'selo' + (['Conferida', 'Convertida', 'Como está'].includes(c.situacao) ? ' ok' : '')}>{c.situacao}</span></summary>
     {aberto && !ev && !m.ruim && <p className="hint">Carregando…</p>}

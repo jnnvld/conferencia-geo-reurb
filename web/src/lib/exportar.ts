@@ -6,7 +6,7 @@ import { writePDF } from '../motor/pdf.js';
 import { MARCA } from '../motor/marca.js';
 import type { Avaliacao, Cena, Crs, FormaCad, Poligono } from '../motor/tipos';
 import { erro, nomeArquivo, zip, type Entrada } from './arquivos';
-import { cena, numero, planta, sistema, temKml, type Config, type Doc } from './documento';
+import { cena, numero, placa, planta, sistema, temKml, type Config, type Doc } from './documento';
 import { kmzConferencia } from './earth';
 import { zipMemorial } from './memorial';
 import { montarRelatorio, relatorioDocx, relatorioPdf, relatorioXlsx } from './relatorio';
@@ -27,7 +27,7 @@ export async function gerar(f: Formato, { doc, p, res, cfg, cn }: Caso): Promise
   const L = doc.leitura!, crs = sistema(doc), nome = nomeArquivo(doc.titulo), t = doc.titulo.trim() || 'Perímetro', formas = () => formasDe([p], t), a = (dado: BlobPart, fim: string, mime: string, msg = ''): Arquivo => ({ dado, nome: nome + fim, mime, msg: nome + fim + ' ' + (msg || 'gerado.') });
   switch (f) {
     case 'dxf': { const b = Cad.writeDXF(cn ?? cena(doc, p, res, cfg), crs); Cad.checkDXF(b, p.vertices); return a(b, '.dxf', M.dxf, 'gerado. Relido: vértices e área idênticos aos revisados.'); }
-    case 'kml': return a(Cad.kmlFromVertices(p.vertices, crs, { title: t, area: res.check!.area, perimeter: res.check!.perimeter, origin: Conf.crsOrigin(L, crs) }), '.kml', M.kml);
+    case 'kml': return a(Cad.kmlFromVertices(p.vertices, crs, { title: t, area: res.check!.area, perimeter: res.check!.perimeter, origin: Conf.crsOrigin(L, crs), placa: placa(doc) }), '.kml', M.kml);
     case 'relpdf': return a(relatorioPdf(montarRelatorio(doc, [{ p, res }])), '_relatorio.pdf', 'application/pdf');
     case 'reldocx': return a(zip(relatorioDocx(montarRelatorio(doc, [{ p, res }]))), '_relatorio.docx', M.docx);
     case 'relxlsx': return a(zip(relatorioXlsx(montarRelatorio(doc, [{ p, res }]))), '_relatorio.xlsx', M.xlsx);

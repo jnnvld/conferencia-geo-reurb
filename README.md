@@ -10,11 +10,11 @@ Site que lê certidões de inteiro teor e memoriais descritivos, confere coorden
 Não lê DWG, DOC, XLS nem RTF: salve antes como DXF, DOCX ou XLSX. As curvas saem como arco no DXF e no LandXML, e em segmentos curtos nos formatos que não têm arco.
 
 - O acesso é por conta, criada pelo administrador na aba Usuários.
-- Os documentos são lidos no próprio navegador. O arquivo e o texto da certidão não são enviados a nenhum servidor.
-- O histórico guarda no servidor (Supabase, em São Paulo), por usuário, só os dados conferidos: nome do arquivo, matrícula, imóvel, vértices, medidas, confrontantes, sistema, correções e ações. CPF é mascarado. Com isso os arquivos são gerados de novo. Cada usuário vê o próprio histórico; o administrador vê o de todos. Cada documento é apagado seis meses depois do último uso pelo dono (rotina diária em `banco/limpeza.sql`).
+- Os documentos são lidos no próprio navegador. O arquivo e o texto da certidão não são enviados a nenhum servidor. Uma cópia fica no próprio navegador (IndexedDB `geo-reurb-docs`), por usuário, para o documento reabrir com o original, os recortes e as correções; sai seis meses depois do último uso ou em Histórico, em Originais guardados neste aparelho.
+- O histórico guarda no servidor (Supabase, em São Paulo), por usuário, só os dados conferidos: nome do arquivo, matrícula, imóvel, lote, quadra, proprietário, vértices, medidas, confrontantes, sistema, correções e ações. CPF é mascarado. Com isso os arquivos são gerados de novo. Cada usuário vê o próprio histórico; o administrador vê o de todos. Cada documento é apagado seis meses depois do último uso pelo dono (rotina diária em `banco/limpeza.sql`).
 - Inconsistências não impedem gerar os arquivos: o usuário corrige a tabela ou escolhe Gerar como está. O relatório de inconsistências acompanha os arquivos e sai em Word, Excel e PDF.
-- Depois da primeira visita, os arquivos do site ficam guardados no navegador: ele abre mais rápido e também sem internet. O OCR e as grades são guardados no primeiro uso. Nenhum documento é guardado.
-- Os mapas (Google Maps e OpenStreetMap) ficam desligados até o usuário escolher um; a escolha fica guardada no aparelho.
+- Depois da primeira visita, os arquivos do site ficam guardados no navegador: ele abre mais rápido e também sem internet. O OCR e as grades são guardados no primeiro uso.
+- Os mapas (Google Maps e OpenStreetMap) ficam desligados até o usuário escolher um; a escolha fica guardada no aparelho. O Google Maps incorporado não aceita desenho: o site fixa a posição e a aproximação e põe o contorno por cima (`web/src/telas/Mapa.tsx`).
 - `dados/enderecos/enderecos.json` traz ruas, localidades e CEPs de Mata de São João, do CNEFE (IBGE, Censo 2022), sem nomes de estabelecimentos nem números de casas.
 
 **Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.**

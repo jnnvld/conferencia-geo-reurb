@@ -18,6 +18,6 @@ const CHAVE = 'geo-reurb-cookies', visto = () => { try { return !!localStorage.g
 /** O site não usa cookies próprios: informa o que grava no aparelho. O mapa, que pode usar cookies do Google, só liga por escolha da pessoa. */
 export function Cookies() {
   const [ok, setOk] = useState(visto); if (ok) return null;
-  return <section className="cookies" aria-label="Cookies e dados no aparelho"><p><strong>Cookies e dados no aparelho.</strong> O site grava somente o necessário para funcionar, como a sua sessão e o tema. Não usa cookies de publicidade nem de rastreamento. O Google Maps pode usar cookies próprios e só é carregado se você ligar o mapa. Os detalhes estão nos termos de uso.</p>
+  return <section className="cookies" aria-label="Cookies e dados no aparelho"><p><strong>Cookies e dados no aparelho.</strong> O site grava somente o necessário para funcionar, como a sua sessão, o tema e uma cópia dos documentos que você abrir, que não sai deste aparelho. Não usa cookies de publicidade nem de rastreamento. O Google Maps pode usar cookies próprios e só é carregado se você ligar o mapa. Os detalhes estão nos termos de uso.</p>
     <button className="primary" onClick={() => { try { localStorage.setItem(CHAVE, new Date().toISOString()); } catch { /* sem armazenamento: o aviso volta na próxima visita */ } setOk(true); }}>Entendi</button></section>;
 }

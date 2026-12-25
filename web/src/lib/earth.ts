@@ -5,7 +5,7 @@ import { Conf } from '../motor/conferencia.js';
 import { MUNICIPIO } from '../motor/municipio.js';
 import type { Avaliacao, Crs, Poligono } from '../motor/tipos';
 import { zip } from './arquivos';
-import { temKml, type Doc } from './documento';
+import { placa, temKml, type Doc } from './documento';
 import { AVISO_ZONAS, enquadrar, FONTE_ZONAS, textoZonas, type Zona } from './zonas';
 const F = Geo.fmt, PASSOS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 export interface Imovel { doc: Doc; titulo: string; polys: { p: Poligono; res: Avaliacao }[] }
@@ -44,13 +44,14 @@ function imovel(m: Imovel, passo: number | null): string {
   if (Geo.transformKind(c.datum) === 'parametros') notas.unshift('Convertido por parâmetros, sem a grade NTv2: precisão da ordem de metros.');
   return m.polys.map(({ p, res }, k) => {
     const P = pendencias(p, res), q = res.check!, w = p.vertices.map(v => lugar(v.e, v.n, c)), anel = Geo.densify(p.vertices).map(v => lugar(v.e, v.n, c)), todas = [...P.gerais, ...P.porVertice.flat()], nome = (P.tem ? 'PENDENTE - ' : '') + m.titulo + (m.polys.length > 1 ? ' - Perímetro ' + (k + 1) : '');
-    const dados: [string, string][] = [['Situação', P.tem ? 'COM PENDÊNCIA (' + todas.length + ')' : 'Nenhuma inconsistência encontrada na conferência'], ['Matrícula', d.dados.matricula || 'não informada'], ['Área', F(q.area, 2) + ' m² (' + F(q.area / 1e4, 4) + ' ha)'], ['Perímetro', F(q.perimeter, 2) + ' m'], ['Sistema de origem', Geo.describe(c)], ['Zoneamento (aproximado)', textoZonas(enquadrar(p.vertices, c))], ['Origem do sistema', Conf.crsOrigin(d.leitura!, c)], ['Conferido por', d.leitura!.review.who || 'não informado']];
+    const dados: [string, string][] = [['Situação', P.tem ? 'COM PENDÊNCIA (' + todas.length + ')' : 'Nenhuma inconsistência encontrada na conferência'], ['Matrícula', d.dados.matricula || 'não informada'], ...(d.dados.lote ? [['Lote', d.dados.lote] as [string, string]] : []), ...(d.dados.quadra ? [['Quadra', d.dados.quadra] as [string, string]] : []), ...(d.dados.proprietario ? [['Proprietário', d.dados.proprietario] as [string, string]] : []), ['Área', F(q.area, 2) + ' m² (' + F(q.area / 1e4, 4) + ' ha)'], ['Perímetro', F(q.perimeter, 2) + ' m'], ['Sistema de origem', Geo.describe(c)], ['Zoneamento (aproximado)', textoZonas(enquadrar(p.vertices, c))], ['Origem do sistema', Conf.crsOrigin(d.leitura!, c)], ['Conferido por', d.leitura!.review.who || 'não informado']];
     const pol = '<Polygon>' + CHAO + '<outerBoundaryIs><LinearRing><coordinates>' + [...anel, anel[0]].join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon>';
     const vs = p.vertices.map((v, i) => {
       const r = q.rows[i], pd = P.porVertice[i], g = Geo.toWGS84(v.e, v.n, c), prox = p.vertices[(i + 1) % p.vertices.length].name, doc = (x: string, tem: boolean) => (tem ? x : 'não consta');
       return marca(v.name, pd.length ? 'pendente' : 'vertice', ponto(w[i]), ficha([['E', F(v.e, 3) + ' m' + (v.derived ? ' (calculado)' : '')], ['N', F(v.n, 3) + ' m' + (v.derived ? ' (calculado)' : '')], ['Latitude (WGS 84)', F(g.lat, 8) + '°'], ['Longitude (WGS 84)', F(g.lon, 8) + '°'], ['Lado', v.name + '–' + prox], ['Azimute no documento', doc(Geo.dms(v.az ?? 0), v.az != null)], ['Azimute calculado', Geo.dms(r.az)], ['Distância no documento', doc(F(v.dist, 2) + ' m', v.dist != null)], ['Distância calculada', F(r.dist, 3) + ' m'], ...(v.arco ? [['Curva', 'raio ' + F(v.arco.raio, 2) + ' m; a distância é o desenvolvimento'] as [string, string]] : [])], pd));
     }).join('');
-    return pasta(nome, pasta('Perímetro', marca(nome, P.tem ? 'perimetroPendente' : 'perimetro', pol, ficha(dados, todas, notas))) + pasta('Vértices', vs) + malha(p, c, passo));
+    const pl = placa(d), meio = Cad.centro(Geo.densify(p.vertices));
+    return pasta(nome, (pl ? pasta('Identificação', marca(pl.nome, 'nome', ponto(lugar(meio.e, meio.n, c)), '<description>' + esc(pl.linhas.join('\n')) + '</description>')) : '') + pasta('Perímetro', marca(nome, P.tem ? 'perimetroPendente' : 'perimetro', pol, ficha(dados, todas, notas))) + pasta('Vértices', vs) + malha(p, c, passo));
   }).join('');
 }
 
@@ -59,7 +60,7 @@ export function kmlConferencia(imoveis: Imovel[], o: { passo: number | null }): 
   if (!imoveis.length) throw new Error('Nenhum imóvel com posição no mapa para exportar.');
   imoveis.forEach(m => { if (!temKml(m.doc.crs)) throw new Error('"' + m.titulo + '" usa sistema local ou sem conversão disponível; não há como posicioná-lo no Google Earth.'); });
   const est = (id: string, x: string) => '<Style id="' + id + '">' + x + '</Style>\n', cor = (c: string, w: number) => '<LineStyle><color>' + c + '</color><width>' + w + '</width></LineStyle>', pino = (c: string, k: number) => '<IconStyle><color>' + c + '</color><scale>' + k + '</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><color>' + c + '</color><scale>0.9</scale></LabelStyle>';
-  const estilos = est('perimetro', cor('ff4be07a', 3) + '<PolyStyle><color>334be07a</color></PolyStyle>') + est('perimetroPendente', cor('ff1f7cff', 3) + '<PolyStyle><color>331f7cff</color></PolyStyle>') + est('vertice', pino('ff9dffb8', 0.7)) + est('pendente', pino('ff1f7cff', 1.1)) + est('malha', cor('b3d6efff', 1)) + est('rotulo', '<IconStyle><scale>0</scale></IconStyle><LabelStyle><color>ffd6efff</color><scale>0.7</scale></LabelStyle>') + est('zona', cor('ffc07ae0', 2)) + est('municipio', cor('ff5ad7ff', 2));
+  const estilos = est('perimetro', cor('ff4be07a', 3) + '<PolyStyle><color>334be07a</color></PolyStyle>') + est('perimetroPendente', cor('ff1f7cff', 3) + '<PolyStyle><color>331f7cff</color></PolyStyle>') + est('vertice', pino('ff9dffb8', 0.7)) + est('pendente', pino('ff1f7cff', 1.1)) + est('malha', cor('b3d6efff', 1)) + est('rotulo', '<IconStyle><scale>0</scale></IconStyle><LabelStyle><color>ffd6efff</color><scale>0.7</scale></LabelStyle>') + est('nome', '<IconStyle><scale>0</scale></IconStyle><LabelStyle><color>ffffffff</color><scale>1.1</scale></LabelStyle>') + est('zona', cor('ffc07ae0', 2)) + est('municipio', cor('ff5ad7ff', 2));
   const mun = pasta('Limite de Mata de São João (IBGE 2025)', MUNICIPIO.map(r => marca('Limite municipal', 'municipio', linha([...r, r[0]].map(q => q[0] + ',' + q[1] + ',0')))).join(''));
   const zs = new Set<Zona>(); imoveis.forEach(m => m.polys.forEach(({ p }) => enquadrar(p.vertices, m.doc.crs)?.zonas.forEach(z => zs.add(z))));
   const zonas = zs.size ? pasta('Zoneamento dos imóveis (Lei 935/2023, aproximado)', [...zs].map(z => marca(z.zona + ' (' + z.area + ')', 'zona', '<MultiGeometry>' + z.aneis.map(a => linha([...a, a[0]].map(q => q[0] + ',' + q[1] + ',0'))).join('') + '</MultiGeometry>', ficha([['Zona', z.zona + (z.nome ? ' - ' + z.nome : '')], ['Fonte', FONTE_ZONAS]], [], [AVISO_ZONAS]))).join('')) : '';

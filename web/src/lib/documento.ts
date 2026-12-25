@@ -7,8 +7,8 @@ import { montarPlanta, type DadosPlanta } from '../motor/planta.js';
 import { deslocar, divergente, duvidosa, temNumero, type Palavra } from './duvidas';
 import type { Ajuste, Avaliacao, Crs, Leitura, Poligono, Vertice } from '../motor/tipos';
 
-export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; conf: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
-export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, conf: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
+export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; conf: boolean; /** Identificação do imóvel no centro do desenho. */ ident: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
+export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, conf: true, ident: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
 export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][] }
 export interface LeituraOcr { paginas: number; conf: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 export type Campo = 'name' | 'e' | 'n' | 'az' | 'dist' | 'conf';
@@ -138,7 +138,7 @@ export function trocarSistema(d: Doc, c: Partial<Crs>) { d.crs = { ...d.crs, ...
 
 export const avaliar = (d: Doc, p: Poligono, c: Config) => Conf.evaluate(p, d.crs, d.leitura!, { mode: c.mode, tol: tolerancia(c) });
 function opcoes(d: Doc, r: Avaliacao, c: Config): OpcoesCena {
-  const k = r.check!; return { grid: c.grid, gridStep: numero(c.gridStep) || null, scale: numero(c.scale) || null, geoGrid: c.geo, labels: c.labels, conf: c.conf, table: c.table, title: d.titulo.trim() || 'PERÍMETRO', area: k.area, perimeter: k.perimeter, mode: k.mode, rows: k.rows, origin: Conf.crsOrigin(d.leitura!, sistema(d)) };
+  const k = r.check!; return { grid: c.grid, gridStep: numero(c.gridStep) || null, scale: numero(c.scale) || null, geoGrid: c.geo, labels: c.labels, conf: c.conf, table: c.table, title: d.titulo.trim() || 'PERÍMETRO', area: k.area, perimeter: k.perimeter, mode: k.mode, rows: k.rows, origin: Conf.crsOrigin(d.leitura!, sistema(d)), centro: c.ident ? identificar(d).blocos : [] };
 }
 const SEM = (falta: string): Crs => ({ datum: 'LOCAL', zone: 0, south: true, falta });
 /** Sistema com que os arquivos saem. Sem datum e fuso, ou com números que não são UTM, saem as coordenadas do documento, sem posição no mapa. */
@@ -159,10 +159,36 @@ export function aceitarComoEsta(d: Doc, quem: string) { const v = d.leitura!.rev
 export const temKml = (c: Crs) => Geo.isReady(c) && !Geo.isLocal(c) && Geo.transformKind(c.datum) !== 'sem-grade';
 
 /** Matrícula e nome do imóvel, sem confundir com os dos confrontantes. */
-export function lerDados(t: string): { matricula: string; imovel: string } {
-  const vizinho = (at: number) => /(confront|divis|limit)[^;.]{0,120}$/i.test(t.slice(Math.max(0, at - 130), at));
-  const first = (re: RegExp) => { let m; while ((m = re.exec(t))) if (!vizinho(m.index)) return m[1].trim(); return ''; };
-  const matricula = first(/matr[íi]cula\s*(?:n[°ºo.]{0,3}\s*)?[:-]?\s*(\d[\d.]*)/gi).replace(/\D/g, '');
+export interface Achados { matricula: string; imovel: string; lote: string; quadra: string; proprietario: string }
+export function lerDados(t: string): Achados {
+  const VIZ = /(confront|divis|dividindo|limit|\b(?:lado|fundos?|frente)\b[^;.]{0,60}\bcom\b)[^;.]{0,120}$/i, vizinho = (at: number) => VIZ.test(t.slice(Math.max(0, at - 130), at));
+  const todos = (re: RegExp) => [...t.matchAll(re)].map(m => ({ v: m[1].trim(), viz: vizinho(m.index), fim: m.index + m[0].length })), first = (re: RegExp) => todos(re).find(m => !m.viz)?.v ?? '';
+  const matricula = first(/matr[íi]cula\s*(?:n[°ºoéª.]{0,3}\s*)?[:-]?\s*(\d+(?:[.:]\d+)*)/gi).replace(/\D/g, '');
   const imovel = first(/(?:im[óo]vel|denomina[çc][ãa]o|propriedade)\s*(?:rural)?\s*:\s*([^\n;,(]{3,60})/gi) || first(/((?:Fazenda|S[íi]tio|Ch[áa]cara|Est[âa]ncia|Gleba|FAZENDA|S[ÍI]TIO|CH[ÁA]CARA|EST[ÂA]NCIA|GLEBA)(?:\s+(?:d[aeo]s?\s+|D[AEO]S?\s+)?[A-ZÀ-Ú0-9][A-Za-zÀ-ú0-9]*){1,5})/g);
-  return { matricula, imovel: imovel.replace(/\s+/g, ' ') };
+  const N = '\\s*(?:n[°ºoéª.]{0,3}\\s*)?[:-]?\\s*', lotes = todos(new RegExp('\\b(?:lote|LOTE|Lote)(?:\\s+(?:de|DE)\\s+(?:terren[oa]|TERREN[OA])(?:\\s+(?:próprio|urbano|foreiro|PRÓPRIO|URBANO|FOREIRO))?)?,?' + N.replace('n[', '[nN][') + '(\\d{1,4}(?:-?[A-Z])?)(?![\\d.,]*\\d|\\s*m)\\b', 'g'));
+  const dosVizinhos = new Set(lotes.filter(x => x.viz).map(x => x.v)), lote = (lotes.find(x => !x.viz && /^[^;.]{0,40}\bquadra\b/i.test(t.slice(x.fim, x.fim + 60))) ?? lotes.find(x => !x.viz && !dosVizinhos.has(x.v)))?.v ?? '';
+  const quadra = first(new RegExp('\\b(?:quadra|QUADRA|Quadra|QD|Qd)\\.?' + N.replace('n[', '[nN][') + '["“]?((?!(?:DE|DA|DO|EM|NA|NO|E)\\b)(?:\\d{1,4}(?:-?[A-Z])?|[A-Z]{1,2}(?:-?\\d{1,3})?))\\b', 'g'));
+  return { matricula, imovel: imovel.replace(/\s+/g, ' ').replace(/[.:] [A-ZÀ-Ú]{4}.*$/, ''), lote, quadra, proprietario: lerProprietario(t) };
 }
+/** Último dono que consta dos atos da matrícula, na ordem do texto. É sugestão: quem confere decide, porque há atos que esta leitura não entende. */
+export function lerProprietario(t: string): string {
+  const x = t.replace(/[|\s]+/g, ' ').replace(/\b(DE|DA|DO|DOS|DAS)[.,'’] (?=[A-ZÀ-Ú]{2})/g, '$1 '), NOME = '([A-ZÀ-Ú][A-Za-zÀ-ú0-9.&\'’/ -]{4,110}?)(?=\\s*(?:[,;:(]|\\.\\s|\\.$|$|\\s-\\s|\\b(?:pessoa|brasileir[oa]|inscrit[oa]|portador|CPF|CNPJ|RG)\\b))';
+  const res = [
+    '\\b(?:propriet[áa]ri[oa]s?|PROPRIET[ÁA]RI[OA]S?|Propriet[áa]ri[oa]s?|(?:out?orgad[oa]s? )?comprador(?:a|es|as)?|COMPRADOR(?:A|ES|AS)?|Comprador(?:a|es|as)?|adquirentes?|ADQUIRENTES?|Adquirentes?|donat[áa]ri[oa]s?|DONAT[ÁA]RI[OA]S?|Donat[áa]ri[oa]s?|adjudicat[áa]ri[oa]s?|ADJUDICAT[ÁA]RI[OA]S?)(?:\\([ASas]+\\))?\\s?:\\s?' + NOME,
+    '\\b(?:[Vv]endeu|VENDEU|[Vv]enderam|VENDERAM|[Dd]oou|DOOU|[Dd]oaram|DOARAM|[Tt]ransmitiu|TRANSMITIU|[Tt]ransmitiram|TRANSMITIRAM)(?: [oe] im[óo]vel[^,;.]{0,60}?)?(?: ao?s?| à| À| AO?S?| para| PARA) ' + NOME,
+    '\\b(?:foi|FOI) (?:adquirid[oa]|ADQUIRID[OA]|adjudicad[oa]|ADJUDICAD[OA]|havid[oa]) (?:por|POR|ao?|à|A) ' + NOME,
+    '\\b(?:[Cc]onsolida|CONSOLIDA)\\S* (?:d?a )?propriedade[^.;]{0,60}? (?:em nome d[eoa]|em favor d[eoa]) ' + NOME];
+  const l = res.flatMap(r => [...x.matchAll(new RegExp(r, 'g'))].map(m => ({ at: m.index, n: m[1].trim().replace(/[ .-]+$/, '') }))).filter(m => m.n.split(' ').length > 1 && !/^(?:propried|terceir|quem|n[ãa]o |im[óo]vel|acima|ATUAL PROPRIET)/i.test(m.n) && !/(confront|divis|lindeir)[^;.]{0,80}$/i.test(x.slice(Math.max(0, m.at - 90), m.at)));
+  return l.sort((a, b) => a.at - b.at).at(-1)?.n.replace(/ (?:e|E)$/, '') ?? '';
+}
+const milhar = (s: string) => (/^\d+$/.test(s) ? s.replace(/\B(?=(\d{3})+$)/g, '.') : s);
+/** Identificação que aparece no centro do imóvel: nome, lote (quadra), matrícula e proprietário. */
+export function identificar(d: Pick<Doc, 'dados' | 'arquivo'>): { nome: string; blocos: string[]; linhas: string[] } {
+  const x = d.dados, im = x.imovel.trim() === d.arquivo.replace(/\.[^.]+$/, '') ? '' : x.imovel.trim(), l = x.lote?.trim() ?? '', q = x.quadra?.trim() ?? '', m = x.matricula.trim(), p = x.proprietario?.trim() ?? '';
+  const lq = [l && 'Lote ' + l, q && (l ? '(Quadra ' + q + ')' : 'Quadra ' + q)].filter(Boolean).join(' '), mat = m && 'Matrícula ' + milhar(m), outro = im && !(l && new RegExp('\\blote\\D{0,6}' + l.replace(/\W/g, '\\$&') + '\\b', 'i').test(im)) ? im : '';
+  const blocos = [outro, lq || (outro ? '' : im), mat, p].filter(Boolean); return { nome: [lq || im, mat].filter(Boolean).join(' - '), blocos, linhas: blocos.flatMap(s => partir(s)) };
+}
+/** Placa para o mapa; null quando não há nada preenchido. */
+export const placa = (d: Doc) => { const i = identificar(d); return i.nome ? i : null; };
+/** Nome comprido em até três linhas, para caber dentro do lote. */
+function partir(s: string, n = 32): string[] { const o: string[] = []; s.split(/\s+/).forEach(w => { const u = o.at(-1); if (u != null && (u + ' ' + w).length <= n) o[o.length - 1] = u + ' ' + w; else o.push(w); }); return o.length > 3 ? [...o.slice(0, 2), o[2].slice(0, n - 1) + '…'] : o; }

@@ -4,6 +4,7 @@ import { erro } from './lib/arquivos';
 import { lerArquivos } from './lib/leitor';
 import { ehAnexo } from './lib/vetores';
 import type { ItemLote } from './lib/lote';
+import { limpar } from './lib/guarda';
 import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
 import { VERSAO_TERMOS } from './lib/termos';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
@@ -39,6 +40,7 @@ export function App() {
 }
 
 function Site({ eu }: { eu: Perfil }) {
+  useEffect(() => { void limpar(); }, []);
   useEffect(() => { usarLogo(eu.logo); return () => usarLogo(); }, [eu.logo]);
   // Os documentos são objetos mutáveis (o motor preenche as coordenadas calculadas); "tocar" redesenha a tela.
   const [versao, setVersao] = useState(0), tocar = useCallback(() => setVersao(v => v + 1), []);
@@ -65,7 +67,7 @@ function Site({ eu }: { eu: Perfil }) {
       const x = it; x.estado = 'lendo'; tocar();
       try {
         const r = await lerArquivos(x.doc.arquivos, { pages: '', forceOcr: ocr.current }, (p, m) => setAviso(x.file.name + ': ' + m + ' (' + Math.round(p * 100) + '%)')), m = lerDados(r.text), nome = m.imovel || x.file.name.replace(/\.[^.]+$/, '');
-        Object.assign(x.doc, { texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: nome, dados: { ...x.doc.dados, matricula: m.matricula, imovel: nome } }); const falhou = ler(x.doc); if (falhou) anotar('Leitura sem perímetro', x.doc.arquivo); else anotarDoc('Leu documento', x.doc, CONFIG, x.doc.arquivo + ' (lote)'); x.estado = 'lido';
+        Object.assign(x.doc, { texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: nome, dados: { ...x.doc.dados, ...m, imovel: nome } }); const falhou = ler(x.doc); if (falhou) anotar('Leitura sem perímetro', x.doc.arquivo); else anotarDoc('Leu documento', x.doc, CONFIG, x.doc.arquivo + ' (lote)'); x.estado = 'lido';
       } catch (e) { x.estado = 'erro'; x.msg = erro(e); }
       tocar();
     }
