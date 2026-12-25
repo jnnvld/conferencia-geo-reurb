@@ -1,15 +1,15 @@
 /* Avisos que aparecem por cima da tela: arquivo pronto e uso de cookies. */
 import { useEffect, useRef, useState } from 'react';
 import { aoBaixar } from '../lib/arquivos';
-import { Icone } from './pecas';
+import { MarcaTopo } from './Marca';
 
-const TEMPO = 7000;
+const TEMPO = 5000;
 /** Avisa quando um arquivo fica pronto. Os que saem juntos aparecem no mesmo aviso. */
 export function ArquivoPronto() {
   const [l, setL] = useState<string[]>([]), t = useRef(0), parar = () => clearTimeout(t.current), contar = () => { parar(); t.current = window.setTimeout(() => setL([]), TEMPO); };
   useEffect(() => { const sai = aoBaixar(n => { setL(a => [...a.filter(x => x !== n), n]); contar(); }); return () => { sai(); parar(); }; }, []); // eslint-disable-line
-  return <div className="avisos" role="status">{l.length > 0 && <div className="pronto" onMouseEnter={parar} onMouseLeave={contar}><span className="bola"><Icone d="certo" /></span>
-    <div><strong>{l.length === 1 ? 'Arquivo pronto' : l.length + ' arquivos prontos'}</strong><ul>{l.slice(-3).map(n => <li key={n}>{n}</li>)}</ul><small>{l.length > 3 && 'E mais ' + (l.length - 3) + '. '}Procure na pasta Downloads do aparelho.</small></div>
+  return <div className="avisos" role="status">{l.length > 0 && <div className="pronto" onMouseEnter={parar} onMouseLeave={contar}><MarcaTopo />
+    <div><strong>{l.length === 1 ? 'Arquivo pronto' : l.length + ' arquivos prontos'}</strong><ul>{l.slice(-3).map(n => <li key={n}>{n}</li>)}</ul><small>{l.length > 3 && 'E mais ' + (l.length - 3) + '. '}Veja em Downloads.</small></div>
     <button className="fechar" aria-label="Fechar aviso" onClick={() => { parar(); setL([]); }}>×</button></div>}</div>;
 }
 

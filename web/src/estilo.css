@@ -322,11 +322,11 @@ iframe.leaf{display:block;width:100%;border:0}.map .barra{padding:0;margin-botto
 @media(min-width:1001px){.side{overflow-y:auto;scrollbar-width:thin}.side>*{flex-shrink:0}.side .cad.cheio{flex:1 0 300px;min-height:300px}.side .leaf{height:34vh}}
 .entrada .formatos{text-wrap:balance}.aviso summary u{white-space:nowrap}
 .prazo{grid-column:1;display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:400;color:var(--soft)}.prazo .ico{width:15px;height:15px;flex:none}.prazo.perto{color:var(--bad);font-weight:600}
-.avisos{position:fixed;right:20px;bottom:20px;z-index:30;width:min(380px,calc(100vw - 24px));pointer-events:none}
-.pronto{pointer-events:auto;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:14px 12px 14px 14px;border-radius:12px;background:var(--campo);color:var(--ink);border:1px solid var(--accent);box-shadow:0 14px 34px -12px rgba(10,40,30,.45);animation:sobe .28s var(--sai)}
-.pronto .bola{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--gate);color:var(--accent)}.pronto .bola .ico{width:18px;height:18px}
-.pronto ul{list-style:none;margin:2px 0;padding:0;font-size:14px;overflow-wrap:anywhere}.pronto small{color:var(--soft);font-size:13px}
-.pronto .fechar{border:0;background:none;box-shadow:none;color:var(--soft);font-size:22px;line-height:1;padding:4px 9px;min-width:36px;min-height:36px}
+.avisos{position:fixed;right:20px;bottom:20px;z-index:30;width:min(310px,calc(100vw - 24px));pointer-events:none}
+.pronto{pointer-events:auto;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:9px 6px 9px 12px;border-radius:12px;background:var(--campo);color:var(--ink);border:1px solid var(--accent);box-shadow:0 14px 34px -12px rgba(10,40,30,.45);animation:sobe .28s var(--sai)}
+.pronto .marca-topo{width:84px;height:auto}.pronto strong{font-size:14px}
+.pronto ul{list-style:none;margin:0;padding:0;font-size:13px;line-height:1.35;overflow-wrap:anywhere}.pronto small{display:block;color:var(--soft);font-size:12px}
+.pronto .fechar{border:0;background:none;box-shadow:none;color:var(--soft);font-size:20px;line-height:1;padding:4px 8px;min-width:36px;min-height:36px;align-self:start}
 .cookies{position:fixed;inset:auto 16px 16px;z-index:30;display:flex;gap:18px;align-items:center;max-width:920px;margin:0 auto;padding:14px 18px;border-radius:12px;background:var(--campo);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 40px -14px rgba(10,40,30,.5);animation:sobe .28s var(--sai)}
 .cookies p{margin:0;font-size:14px;line-height:1.5}.cookies>button{flex:none}
 .entrada:has(.cookies){padding-bottom:130px}
