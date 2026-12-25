@@ -266,7 +266,7 @@ details[open]::details-content{height:auto;opacity:1}
 @media(max-width:700px){.historico summary{grid-template-columns:1fr}.selo{grid-column:1;grid-row:auto}}
 
 /* Identidade e tela de entrada */
-:root{--marca:#123c4e;--marca-v:#1f7a62;--mata:#15734a;--curva:#0c4f33;--urbano:#1d2f38;--lote:#2f8f68;--moldura:#eef2ef;--fundo-curva:#cfe0d8}
+:root{--marca:#123c4e;--marca-v:#128564;--mata:#15734a;--curva:#0c4f33;--urbano:#1d2f38;--lote:#2f8f68;--moldura:#eef2ef;--fundo-curva:#cfe0d8}
 :root[data-tema=escuro]{--marca:#d9ebe6;--marca-v:#6fcaa6;--mata:#0f4a33;--curva:#0a3524;--urbano:#15242b;--lote:#2b7a5b;--moldura:#0c1712;--fundo-curva:#1d3329}
 .entrada{position:relative;min-height:100dvh;display:grid;place-items:center;padding:28px;background:var(--moldura);isolation:isolate}
 .fundo-entrada{display:none;position:absolute;inset:0;width:100%;height:100%;z-index:-1;fill:none;stroke:var(--fundo-curva)}
@@ -276,7 +276,7 @@ details[open]::details-content{height:auto;opacity:1}
 .alvo-dados{animation:surge .5s 1.35s ease-out both;font-size:11px;fill:#fff}.alvo-dados circle{fill:#f0a35e;stroke:#fff;stroke-width:1.5}.alvo-dados .v{font-size:13px;font-weight:700;paint-order:stroke;stroke:var(--urbano);stroke-width:4px}
 @keyframes traca{from{stroke-dashoffset:1;fill:transparent}}@keyframes surge{from{opacity:0}}
 .lado-conta{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;padding:32px}
-.entrada h1{width:100%;max-width:390px}.entrada h1 svg.logo{width:100%;height:auto}
+.entrada h1{width:100%;max-width:390px}.logo{display:block;width:100%;aspect-ratio:960/395;background:url(./marca/logo.webp) center/contain no-repeat}:root[data-tema=escuro] .logo{background-image:url(./marca/logo-escuro.webp)}
 .cartao{width:100%;max-width:410px;background:var(--campo);border:1px solid var(--line);border-radius:14px;padding:26px 28px;box-shadow:0 12px 32px -22px rgba(10,40,30,.5)}
 .entrada p{text-align:left;hyphens:manual}.entrada .chamada{text-align:center;font-size:16px;font-weight:600;line-height:1.35;margin:0 0 20px;text-wrap:balance;color:var(--soft)}.chamada strong{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-bottom:3px;color:var(--marca)}
 .cartao form{display:grid;gap:14px}.cartao form h2,.cartao form p{margin:0}.cartao .status:empty{display:none}
