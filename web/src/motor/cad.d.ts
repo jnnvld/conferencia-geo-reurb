@@ -1,5 +1,5 @@
 import type { Cena, Crs, FormaCad, Lado, Vertice } from './tipos';
-export interface OpcoesCena { scale?: number | null; gridStep?: number | null; grid?: string; geoGrid?: boolean; labels?: boolean; conf?: boolean; table?: boolean; title: string; area: number; perimeter: number; mode: string; rows: Lado[]; origin: string; /** Identificação do imóvel, um dado por item; o desenho escolhe as linhas. */ centro?: string[] }
+export interface OpcoesCena { scale?: number | null; gridStep?: number | null; grid?: string; geoGrid?: boolean; labels?: boolean; /** Azimute escrito junto de cada lado; o raio das curvas sai sempre. */ azimutes?: boolean; conf?: boolean; table?: boolean; title: string; area: number; perimeter: number; mode: string; rows: Lado[]; origin: string; /** Identificação do imóvel, um dado por item; o desenho escolhe as linhas. */ centro?: string[] }
 export const Cad: {
   THEME: Record<string, string>; aci(c: number | string): string; bbox(p: { e: number; n: number }[]): { x0: number; x1: number; y0: number; y1: number };
   centro(v: { e: number; n: number }[]): { e: number; n: number };

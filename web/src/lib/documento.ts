@@ -7,8 +7,8 @@ import { montarPlanta, type DadosPlanta } from '../motor/planta.js';
 import { deslocar, divergente, duvidosa, temNumero, type Palavra } from './duvidas';
 import type { Ajuste, Avaliacao, Crs, Leitura, Poligono, Vertice } from '../motor/tipos';
 
-export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; conf: boolean; /** Identificação do imóvel no centro do desenho. */ ident: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
-export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, conf: true, ident: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
+export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; /** Azimutes dentro do desenho; na tabela eles saem sempre. */ azimutes: boolean; conf: boolean; /** Identificação do imóvel no centro do desenho. */ ident: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
+export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, azimutes: false, conf: true, ident: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
 export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][] }
 export interface LeituraOcr { paginas: number; conf: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 export type Campo = 'name' | 'e' | 'n' | 'az' | 'dist' | 'conf';
@@ -138,7 +138,7 @@ export function trocarSistema(d: Doc, c: Partial<Crs>) { d.crs = { ...d.crs, ...
 
 export const avaliar = (d: Doc, p: Poligono, c: Config) => Conf.evaluate(p, d.crs, d.leitura!, { mode: c.mode, tol: tolerancia(c) });
 function opcoes(d: Doc, r: Avaliacao, c: Config): OpcoesCena {
-  const k = r.check!; return { grid: c.grid, gridStep: numero(c.gridStep) || null, scale: numero(c.scale) || null, geoGrid: c.geo, labels: c.labels, conf: c.conf, table: c.table, title: d.titulo.trim() || 'PERÍMETRO', area: k.area, perimeter: k.perimeter, mode: k.mode, rows: k.rows, origin: Conf.crsOrigin(d.leitura!, sistema(d)), centro: c.ident ? identificar(d).blocos : [] };
+  const k = r.check!; return { grid: c.grid, gridStep: numero(c.gridStep) || null, scale: numero(c.scale) || null, geoGrid: c.geo, labels: c.labels, azimutes: c.azimutes, conf: c.conf, table: c.table, title: d.titulo.trim() || 'PERÍMETRO', area: k.area, perimeter: k.perimeter, mode: k.mode, rows: k.rows, origin: Conf.crsOrigin(d.leitura!, sistema(d)), centro: c.ident ? identificar(d).blocos : [] };
 }
 const SEM = (falta: string): Crs => ({ datum: 'LOCAL', zone: 0, south: true, falta });
 /** Sistema com que os arquivos saem. Sem datum e fuso, ou com números que não são UTM, saem as coordenadas do documento, sem posição no mapa. */

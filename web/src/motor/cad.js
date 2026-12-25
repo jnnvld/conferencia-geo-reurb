@@ -46,13 +46,13 @@ function buildScene(v, crs, o) {
     omitted++;
   };
   /** Identificação dentro do imóvel, no ponto livre mais perto do centro; em lote estreito, gira com o lado maior. */
-  const noCentro = (blocos, tamanhos = [1.2, 1, 0.8, 0.65, 0.5], perto = 1) => {
+  const noCentro = (blocos, tamanhos = [0.8, 0.65, 0.5], perto = 1) => {
     const quebra = n => blocos.flatMap(s => s.split(/\s+/).reduce((l, w) => { const u = l[l.length - 1]; if (u && (u + ' ' + w).length <= n) l[l.length - 1] = u + ' ' + w; else l.push(w); return l; }, []));
-    const junta = n => blocos.reduce((l, s) => { const u = l[l.length - 1]; if (u && (u + ' - ' + s).length <= n) l[l.length - 1] = u + ' - ' + s; else l.push(s); return l; }, []), jeitos = [quebra(32), junta(48), junta(75), junta(130)]; // em lote estreito, menos linhas e mais compridas
+    const junta = n => blocos.reduce((l, s) => { const u = l[l.length - 1]; if (u && (u + ' - ' + s).length <= n) l[l.length - 1] = u + ' - ' + s; else l.push(s); return l; }, []), jeitos = [junta(44), quebra(32), junta(75), junta(130)]; // compacto: poucas linhas; as outras formas são para quando não couber
     const c = centro(D), M = D.reduce((m, p, i) => { const g = Geo.polar(p, D[(i + 1) % D.length]); return g.dist > m.dist ? g : m; }, { dist: 0, az: 90 }), B = bbox(D), G = [[c.e, c.n]]; let giro = 90 - M.az; while (giro > 90.001) giro -= 180; while (giro < -89.999) giro += 180;
     for (let i = 1; i < 16; i++) for (let j = 1; j < 16; j++) { const e = B.x0 + (B.x1 - B.x0) * i / 16, n = B.y0 + (B.y1 - B.y0) * j / 16; if (inside(D, e, n) && Math.hypot(e - c.e, n - c.n) < span(D) * perto) G.push([e, n]); } G.sort((a, b) => Math.hypot(a[0] - c.e, a[1] - c.n) - Math.hypot(b[0] - c.e, b[1] - c.n));
     for (const k of tamanhos) for (const linhas of jeitos) for (const rot of [0, giro]) for (const [x, y] of G) {
-      const z = tx * k, a = rot * Math.PI / 180, L = linhas.map((s, i) => { const d = ((linhas.length - 1) / 2 - i) * z * 1.75; return { x: x - Math.sin(a) * d, y: y + Math.cos(a) * d, s, rot, ha: 1, va: 2 }; }), C = L.map(q => caixa(q, q.s, z));
+      const z = tx * k, a = rot * Math.PI / 180, L = linhas.map((s, i) => { const d = ((linhas.length - 1) / 2 - i) * z * 1.45; return { x: x - Math.sin(a) * d, y: y + Math.cos(a) * d, s, rot, ha: 1, va: 2 }; }), C = L.map(q => caixa(q, q.s, z));
       if (C.some(q => q.some(p => !inside(D, p[0], p[1])) || divisas.some(P => hit(P, q)) || placed.some(P => hit(P, q)))) continue;
       L.forEach((q, i) => { placed.push(C[i]); text('IDENTIFICACAO', q.x, q.y, q.s, z, rot, 1, 2); }); return true;
     }
@@ -102,12 +102,12 @@ function buildScene(v, crs, o) {
   const along = (i, inner, gaps) => z => {
     return gaps.flatMap(k => [0.5, 0.35, 0.65, 0.25, 0.75].map(t => { const g = Geo.sideAt(v, i, t), sd = (g.az + (ccw === inner ? -90 : 90)) * Math.PI / 180; let rot = 90 - g.az; while (rot > 90.001) rot -= 180; while (rot < -89.999) rot += 180; return { x: g.e + Math.sin(sd) * tx * z * k, y: g.n + Math.cos(sd) * tx * z * k, rot, ha: 1, va: 2 }; }));
   };
-  const cotas = () => { if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', tx * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), tx * 0.8, along(i, true, [2.5, 3.8])); }); };
+  const cotas = () => { if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', tx * 0.8, along(i, true, [1.1, 2.4])); if (c || o.azimutes) place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), tx * 0.8, along(i, true, [2.5, 3.8])); }); };
   // a identificação fica no centro no maior tamanho que não desloca as medidas ou, em lote apertado, que não tira nenhuma; se não houver, vai para o espaço que sobrar
   if (o.centro?.length) {
     const volta = [S.length, placed.length, omitted], desfaz = () => { S.length = volta[0]; placed.length = volta[1]; omitted = volta[2]; }; cotas(); const falta = omitted, pos = () => JSON.stringify(S.slice(volta[0]).filter(i => i.layer !== 'IDENTIFICACAO')), livre = pos();
     const tenta = (ks, mexe) => ks.some(k => { desfaz(); if (!noCentro(o.centro, [k], 0.12)) return false; cotas(); return omitted <= falta && (mexe || pos() === livre); });
-    if (!tenta([1.2, 1, 0.8, 0.65], false) && !tenta([1, 0.8, 0.65, 0.5], true)) { desfaz(); cotas(); if (!noCentro(o.centro)) omitted++; }
+    if (!tenta([0.8, 0.65, 0.5], false) && !tenta([0.8, 0.65, 0.5], true)) { desfaz(); cotas(); if (!noCentro(o.centro)) omitted++; }
   } else cotas();
   if (o.conf !== false) confRuns(v).forEach(r => place('CONFRONTANTES', r.s, tx, along(r.i, false, [1.6, 2.8, 4.2])));
   cruzes.forEach(q => { if (placed.some(P => hit(P, q.B)) || v.some(p => Math.hypot(p.e - q.x, p.n - q.y) < q.c)) return; line(M, q.x - q.c, q.y, q.x + q.c, q.y); line(M, q.x, q.y - q.c, q.x, q.y + q.c); }); // a malha dá lugar ao texto

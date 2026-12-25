@@ -25,8 +25,8 @@ function Google({ d }: { d: DadosMapa }) {
   const placa = (() => {
     if (!r?.linhas.length || !grande) return null; const Q = d.linhas[0].pts.map(p => [X(p[1]), Y(p[0])]); let giro = 0, m = 0; Q.forEach((a, i) => { const b = Q[(i + 1) % Q.length], h = Math.hypot(b[0] - a[0], b[1] - a[1]); if (h > m) { m = h; giro = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
     if (giro > Math.PI / 2 + 0.001) giro -= Math.PI; else if (giro < -Math.PI / 2 + 0.001) giro += Math.PI;
-    const op = [0, giro].flatMap(g => { const u = Q.map(q => q[0] * Math.cos(g) + q[1] * Math.sin(g)), v = Q.map(q => q[1] * Math.cos(g) - q[0] * Math.sin(g)), cheio = g ? 0.94 : area(Q) / Math.max(1, (Math.max(...u) - Math.min(...u)) * (Math.max(...v) - Math.min(...v))), w = (Math.max(...u) - Math.min(...u)) * cheio, h = (Math.max(...v) - Math.min(...v)) * cheio; return [r.linhas, r.juntas].filter(l => l.length).map(l => ({ g, l, t: Math.min(13, w / (Math.max(...l.map(s => s.length)) * 0.62), h / (l.length * 1.3)) })); });
-    const o = op.reduce((a, b) => (b.t > a.t + 0.5 ? b : a)); return { ...o, t: Math.max(8.5, o.t) };
+    const op = [0, giro].flatMap(g => { const u = Q.map(q => q[0] * Math.cos(g) + q[1] * Math.sin(g)), v = Q.map(q => q[1] * Math.cos(g) - q[0] * Math.sin(g)), cheio = g ? 0.94 : area(Q) / Math.max(1, (Math.max(...u) - Math.min(...u)) * (Math.max(...v) - Math.min(...v))), w = (Math.max(...u) - Math.min(...u)) * cheio, h = (Math.max(...v) - Math.min(...v)) * cheio; return [r.juntas, r.linhas].filter(l => l.length).map(l => ({ g, l, t: Math.min(10, w * 0.84 / (Math.max(...l.map(s => s.length)) * 0.57), h * 0.75 / (l.length * 1.15)) })); });
+    const o = op.reduce((a, b) => (b.t > a.t + 0.5 ? b : a)); return { ...o, t: Math.max(7, o.t) };
   })();
   return <>
     <div className="leaf google" ref={box}>
@@ -34,7 +34,7 @@ function Google({ d }: { d: DadosMapa }) {
       {tam && !solto && <svg role="img" aria-label={'Contorno do imóvel sobre o Google Maps' + (r?.linhas.length ? ': ' + r.linhas.join(', ') : '')}>
         {d.linhas.map((l, i) => <path key={i} className="contorno" d={'M' + l.pts.map(p => X(p[1]) + ' ' + Y(p[0])).join('L') + (l.fechada ? 'Z' : '')} />)}
         {(d.pontos?.length ?? 0) <= 60 && d.pontos?.map((p, i) => { const x = X(p.lon), y = Y(p.lat), dx = x - (meio?.[0] ?? 0), dy = y - (meio?.[1] ?? 0), h = Math.hypot(dx, dy) || 1; return <g key={i}><circle cx={x} cy={y} r={3} />{grande && <text className="vertice" x={x + dx / h * 14} y={y + dy / h * 14}>{p.nome}</text>}</g>; })}
-        {placa && meio && <g className="nome" fontSize={placa.t} transform={'translate(' + meio + ') rotate(' + placa.g * 180 / Math.PI + ')'}>{placa.l.map((t, i) => <text key={i} y={(i - (placa.l.length - 1) / 2) * placa.t * 1.25}>{t}</text>)}</g>}
+        {placa && meio && <g className="nome" fontSize={placa.t} transform={'translate(' + meio + ') rotate(' + placa.g * 180 / Math.PI + ')'}>{placa.l.map((t, i) => <text key={i} y={(i - (placa.l.length - 1) / 2) * placa.t * 1.15}>{t}</text>)}</g>}
       </svg>}
       {!solto && <div className="aproximar"><button aria-label="Aproximar o mapa" title="Aproximar" disabled={z >= teto} onClick={() => setMais(z + 1 - base)}>+</button><button aria-label="Afastar o mapa" title="Afastar" disabled={z <= 3} onClick={() => setMais(z - 1 - base)}>−</button></div>}
     </div>

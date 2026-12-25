@@ -41,6 +41,6 @@ test('Planta: a marca e os fundos ficam no PDF e na tela, fora do CAD; no CAD va
   expect(dxf.split('AcDbPolyline').length - 1).toBe(p.items.filter(i => i.t === 'poly' && i.so !== 'papel').length);
 });
 test('Planta: nenhuma cruz da malha passa por baixo das medidas', () => {
-  const p = montarPlanta(L, crs, opts(L, 'A4')), T = p.items.filter(i => ['COTAS', 'AZIMUTES', 'CONFRONTANTES'].includes(i.layer)), M = p.items.filter(i => i.layer === 'MALHA' && i.t === 'line'); expect(T.length).toBe(12); expect(p.omitted).toBe(0);
+  const p = montarPlanta(L, crs, { ...opts(L, 'A4'), azimutes: true }), T = p.items.filter(i => ['COTAS', 'AZIMUTES', 'CONFRONTANTES'].includes(i.layer)), M = p.items.filter(i => i.layer === 'MALHA' && i.t === 'line'); expect(T.length).toBe(12); expect(p.omitted).toBe(0);
   T.forEach(t => { const a = -t.rot * Math.PI / 180, w = textWidth(t.s, t.h) / 2; M.forEach(l => { for (let k = 0; k <= 10; k++) { const x = l.x1 + (l.x2 - l.x1) * k / 10 - t.x, y = l.y1 + (l.y2 - l.y1) * k / 10 - t.y; expect(Math.abs(x * Math.cos(a) - y * Math.sin(a)) < w && Math.abs(x * Math.sin(a) + y * Math.cos(a)) < t.h / 2).toBe(false); } }); });
 });

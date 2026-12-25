@@ -62,7 +62,7 @@ export function montarPlanta(v, crs, o) {
   const leg = (fn, t) => legenda.push([fn, t]), amostra = (s, c) => q => text(L + 5 * u, q - 0.8 * u, s, 1.6 * u, 1, { color: c.slice(1) });
   leg(q => { fundo(quad(L, q - 1.3 * u, L + 10 * u, q + 1.3 * u), COR.lote); rect(L, q - 1.3 * u, L + 10 * u, q + 1.3 * u, C.PERIMETRO.slice(1), 0.5); }, 'Limite do imóvel');
   leg(q => add({ t: 'circle', layer: 'FOLHA', x: X(L + 5 * u), y: Y(q), r: 0.8 * u * m, color: C.VERTICES.slice(1) }), 'Vértice');
-  if (o.labels !== false) { leg(amostra('0,00 m', C.COTAS), 'Distância do lado'); leg(amostra('0°00\'00"', C.AZIMUTES), 'Azimute do lado'); } if (o.conf !== false && v.some(p => p.conf)) leg(amostra('Nome', C.CONFRONTANTES), 'Confrontante');
+  if (o.labels !== false) { leg(amostra('0,00 m', C.COTAS), 'Distância do lado'); if (o.azimutes) leg(amostra('0°00\'00"', C.AZIMUTES), 'Azimute do lado'); } if (o.conf !== false && v.some(p => p.conf)) leg(amostra('Nome', C.CONFRONTANTES), 'Confrontante');
   if (o.grid !== 'none') leg(q => { line(L + 3.5 * u, q, L + 6.5 * u, q, C.MALHA.slice(1)); line(L + 5 * u, q - 1.5 * u, L + 5 * u, q + 1.5 * u, C.MALHA.slice(1)); }, 'Malha a cada ' + F(core.step, core.step < 1 ? 2 : 0) + ' m' + (local && !crs.falta ? ' (arbitrária)' : ''));
   const fixo = (6.3 + 14.6 + 1.8) * u + (6.3 + legenda.length * 3.8 + 1.8) * u + (siglas.length * 3 + 2.4) * u + (6.3 + 10.5 + quadro.reduce((a, q) => a + Math.min(q[2] || 2, wrap(q[1], k, R - col).length), 0) * 3.35 + 1.8) * u, sobra = inner.y1 - inner.y0 - fixo - sh;
   const altMarca = Math.min(23 * u, sobra - 1); if (altMarca < 9 * u) throw new Error('O quadro técnico não coube na folha ' + o.folha + '. Use uma folha maior ou um título mais curto.');

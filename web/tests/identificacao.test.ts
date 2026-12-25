@@ -37,8 +37,9 @@ function lote(pts: number[][]): Doc {
 const CASOS: [string, number[][]][] = [['lote estreito e inclinado', [[0, 0], [7, -7.2], [-25.3, -39], [-32.9, -32.4]]], ['quadrado', [[0, 0], [20, 0], [20, 20], [0, 20]]], ['em L', [[0, 0], [60, 0], [60, 12], [12, 12], [12, 60], [0, 60]]], ['gleba', [[0, 0], [900, 60], [1000, 700], [100, 900]]]];
 test.each(CASOS)('a identificação fica inteira dentro do imóvel: %s', async (_n, pts) => {
   const d = lote(pts), p = poligono(d)!, r = avaliar(d, p, CONFIG), todo = identificar(d).blocos.join(' ');
-  for (const itens of [cena(d, p, r, CONFIG).items, ...['A4', 'A3', 'A1'].map(folha => planta(d, p, r, { ...CONFIG, folha }).items)]) { const T = itens.filter(i => i.layer === 'IDENTIFICACAO'); expect(T.map(i => i.s).join(' ').replace(/ - /g, ' ')).toBe(todo); expect(itens.filter(i => i.layer === 'COTAS').length).toBe(p.vertices.length); T.forEach(i => expect(dentro(p.vertices, i.x!, i.y!)).toBe(true)); }
+  for (const itens of [cena(d, p, r, CONFIG).items, ...['A4', 'A3', 'A1'].map(folha => planta(d, p, r, { ...CONFIG, folha }).items)]) { const T = itens.filter(i => i.layer === 'IDENTIFICACAO'); expect(T.map(i => i.s).join(' ').replace(/ - /g, ' ')).toBe(todo); expect(itens.filter(i => i.layer === 'AZIMUTES')).toEqual([]); expect(itens.filter(i => i.layer === 'COTAS').length).toBe(p.vertices.length); T.forEach(i => expect(dentro(p.vertices, i.x!, i.y!)).toBe(true)); }
   expect(cena(d, p, r, { ...CONFIG, ident: false }).items.some(i => i.layer === 'IDENTIFICACAO')).toBe(false);
+  expect(cena(d, p, r, { ...CONFIG, azimutes: true }).items.some(i => i.layer === 'AZIMUTES')).toBe(true);
   const c = Cad.centro(Geo.densify(p.vertices)); expect(dentro(p.vertices, c.e, c.n)).toBe(true);
   const kml = String((await gerar('kml', { doc: d, p, res: r, cfg: CONFIG })).dado); expect(kml).toContain('<name>Lote 12 (Quadra 05) - Matrícula 12.345</name>');
   expect(textoMemorial(d, [{ p, res: r }]).campos).toContainEqual(['Lote', '12']); expect((await gerar('dxf', { doc: d, p, res: r, cfg: CONFIG })).msg).toContain('idênticos');
