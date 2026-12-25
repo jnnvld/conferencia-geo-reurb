@@ -1,6 +1,8 @@
+let ouvintes: ((nome: string) => void)[] = [];
+export const aoBaixar = (f: (nome: string) => void) => { ouvintes.push(f); return () => { ouvintes = ouvintes.filter(x => x !== f); }; };
 export function baixar(dado: BlobPart, nome: string, tipo: string) {
   const u = URL.createObjectURL(new Blob([dado], { type: tipo })), a = document.createElement('a');
-  a.href = u; a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+  a.href = u; a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); ouvintes.forEach(f => f(nome));
 }
 export const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 export const nomeArquivo = (s: string) => (semAcento(s).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'perimetro').slice(0, 80);

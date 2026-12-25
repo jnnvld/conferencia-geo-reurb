@@ -5,6 +5,7 @@ import { anotar } from '../lib/historico';
 import { contas, entrar, sair, trocarSenha, type Perfil } from '../lib/nuvem';
 import { FundoEntrada, Logo, MapaEntrada } from './Marca';
 import { Aceite, LerTermos, Suporte } from './Termos';
+import { Cookies } from './Avisos';
 import { Icone, Senha, Status, type Msg } from './pecas';
 
 const REGRA = 'Use pelo menos 10 caracteres.';
@@ -14,7 +15,7 @@ export function Entrar({ eu, motivo }: { eu: Perfil | null; motivo: string }) {
   return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className={'cartao' + (aceitar ? ' largo' : '')}>{!aceitar && <p className="chamada">Conferência técnica de certidões e memoriais descritivos</p>}
     {aceitar ? <Aceite eu={eu} /> : eu ? <Trocar eu={eu} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
     {!aceitar && <details className="aviso"><summary><Icone d="escudo" /><span><strong>Privacidade:</strong> o PDF e o texto da certidão permanecem no seu dispositivo. <u>Saiba mais</u></span></summary><p>No histórico são registrados os dados lidos, as correções realizadas e os arquivos gerados. Somente o próprio usuário e os administradores têm acesso a essas informações.</p><p>O sistema oculta os números de CPF que reconhece. Revise os dados antes de prosseguir.</p></details>}
-    </div><div className="formatos">Realize a leitura de certidões e memoriais descritivos e baixe os arquivos em DXF, KML, KMZ, LandXML, PDF, Word e Excel.{!aceitar && <><br /><LerTermos /></>}</div></div></div></main>;
+    </div><div className="formatos">Realize a leitura de certidões e memoriais descritivos e baixe os arquivos em DXF, KML, KMZ, LandXML, PDF, Word e Excel.{!aceitar && <><br /><LerTermos /></>}</div></div></div><Cookies /></main>;
 }
 function Formulario({ titulo, botao, enviar, inicial = '', children }: { titulo: string; botao: string; enviar: () => Promise<void>; inicial?: string; children: ReactNode }) {
   const [m, setM] = useState<Msg>({ t: inicial, ruim: !!inicial }), [vai, setVai] = useState(false); useEffect(() => { if (inicial) setM({ t: inicial, ruim: true }); }, [inicial]);

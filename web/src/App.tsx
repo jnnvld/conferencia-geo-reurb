@@ -7,6 +7,7 @@ import type { ItemLote } from './lib/lote';
 import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
 import { VERSAO_TERMOS } from './lib/termos';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
+import { ArquivoPronto } from './telas/Avisos';
 import { Entrar } from './telas/Entrar';
 import { guardarMapa, mapaGuardado, type QualMapa } from './telas/Mapa';
 import { MarcaTopo } from './telas/Marca';
@@ -31,7 +32,7 @@ export function App() {
   const [eu, setEu] = useState(perfil), [motivo, setMotivo] = useState(''), dono = useRef(eu); if (liberado(eu)) dono.current = eu;
   useEffect(() => { const f = aoMudar((p, m) => { if (!p && !m) dono.current = null; setEu(p); setMotivo(m); if (p) void enviar(); }); void revalidar(); void enviar(); const t = setInterval(() => void revalidar(), 300000); return () => { f(); clearInterval(t); }; }, []);
   const livre = liberado(eu);
-  return <>{!livre && <Entrar eu={eu} motivo={motivo} />}{dono.current && <div hidden={!livre}><Site key={dono.current.id} eu={dono.current} /></div>}</>;
+  return <>{!livre && <Entrar eu={eu} motivo={motivo} />}{dono.current && <div hidden={!livre}><Site key={dono.current.id} eu={dono.current} /><ArquivoPronto /></div>}</>;
 }
 
 function Site({ eu }: { eu: Perfil }) {
