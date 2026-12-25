@@ -6,7 +6,7 @@ import { DATA_TERMOS, RESUMO, SUPORTE, TERMOS, VERSAO_TERMOS } from '../lib/term
 import { Icone, Status, type Msg } from './pecas';
 
 const Texto = () => <>{TERMOS.map(([t, ps]) => <section key={t}><h3>{t}</h3>{ps.map(p => <p key={p}>{p}</p>)}</section>)}<p className="hint">Versão {VERSAO_TERMOS}, de {DATA_TERMOS}.</p></>;
-export const Suporte = () => SUPORTE ? <a href={SUPORTE} target="_blank" rel="noopener noreferrer">Fale com o suporte</a> : <strong>Fale com o suporte.</strong>;
+export const Suporte = () => <><strong>Fale com o suporte:</strong> <a href={'mailto:' + SUPORTE}>{SUPORTE}</a></>;
 /** Link que abre o texto completo em uma janela. */
 export function LerTermos() {
   const d = useRef<HTMLDialogElement>(null);

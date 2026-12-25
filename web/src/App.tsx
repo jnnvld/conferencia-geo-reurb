@@ -20,6 +20,7 @@ import { guardarTema, seguirAparelho, temaInicial, usarTema, type Tema } from '.
 
 type Aba = 'conferir' | 'lote' | 'kml' | 'historico' | 'usuarios';
 const ABAS: [Aba, string][] = [['conferir', 'Conferir documento'], ['lote', 'Vários arquivos'], ['kml', 'Converter arquivos'], ['historico', 'Histórico']];
+const ICONE = { conferir: 'conferir', lote: 'lote', kml: 'converter', historico: 'historico', usuarios: 'usuarios' } as const;
 let proximo = 1;
 usarTema(temaInicial()); // antes de desenhar, para não piscar
 
@@ -76,13 +77,13 @@ function Site({ eu }: { eu: Perfil }) {
 
   return <>
     <header className="top">
-      <h1><Pino />Conferência Geo REURB</h1>
+      <h1 aria-label="Conferência Geo REURB"><Pino /><span aria-hidden="true"><small>Conferência</small>Geo <b>REURB</b></span></h1>
       <nav role="tablist" aria-label="Ferramentas" onKeyDown={teclas}>
-        {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => setAba(id)}>{t}</button>)}
+        {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-label={t} aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => setAba(id)}><Icone d={ICONE[id]} /><span className="longo">{t}</span><span className="curto">{id === 'lote' ? 'Em lote' : t.replace(/ (documento|arquivos)$/, '')}</span></button>)}
       </nav>
-      <p className="lema">{eu.nome}{fila > 0 && <small role="status">{fila} registro(s) a enviar</small>}</p>
-      <button className="tema" onClick={trocarTema} aria-label={tema === 'claro' ? 'Modo noturno' : 'Modo claro'} title={tema === 'claro' ? 'Modo noturno' : 'Modo claro'}><Icone key={tema} d={tema === 'claro' ? 'lua' : 'sol'} /><span>{tema === 'claro' ? 'Modo noturno' : 'Modo claro'}</span></button>
-      <button className="sair" onClick={encerrar}>Sair</button>
+      <div className="conta"><span className="avatar" aria-hidden="true">{eu.nome.trim().split(/\s+/).filter((_, i, a) => !i || i === a.length - 1).map(x => x[0].toUpperCase()).join('')}</span><p className="lema">{eu.nome}<small role="status" className={fila ? 'fila' : undefined}>{fila > 0 ? fila + ' registro(s) a enviar' : admin ? 'Administrador' : 'Usuário'}</small></p>
+        <button className="tema" onClick={trocarTema} aria-label={tema === 'claro' ? 'Modo noturno' : 'Modo claro'} title={tema === 'claro' ? 'Modo noturno' : 'Modo claro'}><Icone key={tema} d={tema === 'claro' ? 'lua' : 'sol'} /></button>
+        <button className="sair" onClick={encerrar} aria-label="Sair" title="Sair"><Icone d="sair" /></button></div>
     </header>
     <main id="tela-conferir" role="tabpanel" aria-labelledby="aba-conferir" hidden={aba !== 'conferir'}>
       <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} versao={versao} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={() => setMapa(true)} visivel={aba === 'conferir'}

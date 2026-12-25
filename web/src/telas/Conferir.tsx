@@ -100,7 +100,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   const feito = [!!p, !!L?.review.table || comoEsta, !!L?.review.crs || comoEsta, livre, livre && !!exp.t && !exp.ruim], atual = feito.indexOf(false);
 
   return <>
-    <nav className="steps" aria-label="Etapas"><ol>{['Enviar', 'Revisar leitura', 'Confirmar sistema', 'Relatório', 'Exportar'].map((t, i) => <li key={t} className={(feito[i] ? 'done' : i === atual ? 'atual' : '') + (i && feito[i - 1] ? ' ligado' : '')}><a href={p || !i ? '#s' + (i + 1) : undefined} aria-current={i === atual ? 'step' : undefined}><i><Icone d="certo" /></i><span className="num">{i + 1}. </span>{t}{feito[i] && <span className="sr"> (concluída)</span>}</a></li>)}</ol></nav>
+    <nav className="steps" aria-label="Etapas"><ol>{['Enviar', 'Revisar leitura', 'Confirmar sistema', 'Relatório', 'Exportar'].map((t, i) => <li key={t} className={feito[i] ? 'done' : i === atual ? 'atual' : ''}><a href={p || !i ? '#s' + (i + 1) : undefined} aria-current={i === atual ? 'step' : undefined}><i>{feito[i] ? <Icone d="certo" /> : i + 1}</i><span className="passo"><small>{feito[i] ? 'Concluída' : i === atual ? <><span className="agora">Agora</span><span className="de">Etapa {i + 1} de 5</span></> : 'Etapa ' + (i + 1)}</small>{t}</span></a></li>)}</ol></nav>
     <div className="work"><div className="flow">
       {item && <div className="block"><p className="hint">Conferindo <strong>{item.nome}</strong>. As correções valem para o lote.</p><button onClick={item.voltar}>Voltar ao lote</button></div>}
       <section className="block" id="s1">

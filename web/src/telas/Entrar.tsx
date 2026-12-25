@@ -11,7 +11,7 @@ const REGRA = 'Use pelo menos 10 caracteres.';
 export function Entrar({ eu, motivo }: { eu: Perfil | null; motivo: string }) {
   const [ativar, setAtivar] = useState(location.hash === '#ativar'); useEffect(() => { const f = () => setAtivar(location.hash === '#ativar'); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   const aceitar = !!eu && !eu.trocar_senha;
-  return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className={'cartao' + (aceitar ? ' largo' : '')}>{!aceitar && <p className="chamada"><strong>Conferência técnica</strong> de certidões e memoriais descritivos</p>}
+  return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className={'cartao' + (aceitar ? ' largo' : '')}>{!aceitar && <p className="chamada">Conferência técnica de certidões e memoriais descritivos</p>}
     {aceitar ? <Aceite eu={eu} /> : eu ? <Trocar eu={eu} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
     {!aceitar && <details className="aviso"><summary><Icone d="escudo" /><span><strong>O PDF e o texto da certidão não saem do seu aparelho.</strong> Os dados conferidos ficam no seu histórico. <u>Saiba mais</u></span></summary><p>Ficam registrados na sua conta: documentos lidos, medidas, correções e arquivos gerados. O administrador vê os registros de todos. CPF é mascarado.</p></details>}
     </div><div className="formatos">Gera DXF, KMZ, KML, LandXML, PDF, Word e Excel{!aceitar && <><br /><LerTermos /></>}</div></div></div></main>;
