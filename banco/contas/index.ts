@@ -21,9 +21,10 @@ function dados(b: Record<string, unknown>) {
   if ('telefone' in b) { d.telefone = texto(b.telefone, 30); if (d.telefone && (!/^[\d\s()+.-]+$/.test(d.telefone) || d.telefone.replace(/\D/g, '').length < 8)) throw new Falha('Informe um telefone válido, com DDD.'); }
   if ('endereco' in b) d.endereco = texto(b.endereco, 300); if ('matricula' in b) d.matricula = texto(b.matricula, 40);
   if ('foto' in b) { if (typeof b.foto !== 'string' || b.foto.length > 80000 || (b.foto && !FOTO.test(b.foto))) throw new Falha('A foto não foi aceita. Escolha outra imagem.'); d.foto = b.foto; }
+  if ('logo' in b) { if (typeof b.logo !== 'string' || b.logo.length > 80000 || (b.logo && !FOTO.test(b.logo))) throw new Falha('A logomarca não foi aceita. Escolha outra imagem.'); d.logo = b.logo; }
   return d;
 }
-const ROTULO: Record<string, string> = { nome: 'nome', email: 'e-mail', telefone: 'telefone', endereco: 'endereço', matricula: 'matrícula', foto: 'foto' };
+const ROTULO: Record<string, string> = { nome: 'nome', email: 'e-mail', telefone: 'telefone', endereco: 'endereço', matricula: 'matrícula', foto: 'foto', logo: 'logomarca' };
 
 async function criar(db: ReturnType<typeof srv>, x: { email: string; senha: string; nome: string; papel: string; trocar: boolean; por: string | null }) {
   const a = await db.rpc('autorizar_email', { e: x.email }); if (a.error) throw a.error;

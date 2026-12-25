@@ -4,18 +4,9 @@ import { Conf } from '../motor/conferencia.js';
 import type { Avaliacao, Poligono } from '../motor/tipos';
 import { zip, type Entrada } from './arquivos';
 import { sistema, type Doc } from './documento';
+import { cabecalho, esc, GELO, logoDoResponsavel, pacoteDocx, rodape, VERDE, SITE } from './papel';
+export { esc };
 const F = Geo.fmt;
-/** Texto seguro para XML. */
-export const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-/** Arquivos que formam um .docx com este corpo. */
-export function pacoteDocx(corpo: string, deitado = false): Entrada[] {
-  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-  return [{ name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
-    { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
-    { name: 'word/_rels/document.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
-    { name: 'word/styles.xml', data: X + '<w:styles ' + W + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>' },
-    { name: 'word/document.xml', data: X + '<w:document ' + W + '><w:body>' + corpo + (deitado ? '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850"' : '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1300" w:right="1250" w:bottom="1200" w:left="1250"') + ' w:header="600" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>' }];
-}
 export function textoMemorial(d: Doc, polys: { p: Poligono; res: Avaliacao }[], quando = new Date()): { titulo: string; campos: [string, string][]; perimetros: { titulo: string; resumo: string; texto: string }[]; notas: string[] } {
   const L = d.leitura!, x = d.dados, crs = sistema(d), local = Geo.isLocal(crs), ou = (s: string) => s.trim() || 'não informado';
   const inc = polys.reduce((t, q) => t + q.res.findings.filter(f => !f.info).length, 0), lado = (p: Poligono, r: Avaliacao, i: number) => {
@@ -29,14 +20,18 @@ export function textoMemorial(d: Doc, polys: { p: Poligono; res: Avaliacao }[], 
     perimetros: polys.map(({ p, res }, k) => { const c = res.check!, a = p.vertices[0]; return { titulo: 'DESCRIÇÃO DO PERÍMETRO' + (polys.length > 1 ? ' ' + (k + 1) : ''), resumo: 'Área: ' + F(c.area, 2) + ' m² (' + F(c.area / 1e4, 4) + ' ha). Perímetro: ' + F(c.perimeter, 2) + ' m.', texto: 'Inicia-se a descrição deste perímetro no vértice ' + a.name + ', de coordenadas ' + coord(a) + '; ' + p.vertices.map((_, i) => lado(p, res, i)).join('') + ' ' + sis + ' ' + modo(res) }; }),
     notas: ['Origem do sistema de coordenadas: ' + Conf.crsOrigin(L, crs) + '.', 'Conferido por: ' + (L.review.who || 'não informado') + '. Documento de origem: ' + d.arquivo + '.', ...(inc ? [inc + ' inconsistência(s) identificada(s) na conferência; ver o relatório.'] : []), Conf.NOTICE] };
 }
+/** O cabeçalho leva a logomarca e o nome de quem assina; o site aparece só no rodapé. */
 export function memorialDocx(d: Doc, polys: { p: Poligono; res: Avaliacao }[], quando = new Date()): Entrada[] {
-  const m = textoMemorial(d, polys, quando);
-  const r = (t: string, o = '') => '<w:r>' + (o ? '<w:rPr>' + o + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>', par = (c: string, o = '') => '<w:p><w:pPr>' + o + '</w:pPr>' + c + '</w:p>', B = '<w:b/>', cab = (t: string) => par(r(t, B), '<w:keepNext/><w:spacing w:before="240" w:after="80"/>');
-  const linha = (a: string, b: string) => '<w:tr>' + [[a, 2700, B], [b, 6700, '']].map(([t, w, o]) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/></w:tcPr>' + par(r(String(t), String(o)), '<w:spacing w:before="40" w:after="40"/>') + '</w:tc>').join('') + '</w:tr>', borda = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => '<w:' + k + ' w:val="single" w:sz="4" w:space="0" w:color="999999"/>').join('');
-  const corpo = par(r(m.titulo, B + '<w:sz w:val="30"/>'), '<w:spacing w:after="200"/><w:jc w:val="center"/>')
-    + '<w:tbl><w:tblPr><w:tblW w:w="9400" w:type="dxa"/><w:tblBorders>' + borda + '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2700"/><w:gridCol w:w="6700"/></w:tblGrid>' + m.campos.map(([a, b]) => linha(a, b)).join('') + '</w:tbl>'
-    + m.perimetros.map(q => cab(q.titulo) + par(r(q.resumo)) + par(r(q.texto), '<w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="both"/>')).join('')
-    + par('', '<w:spacing w:before="700"/>') + par(r('________________________________________'), '<w:keepNext/><w:jc w:val="center"/>') + par(r(d.dados.responsavel.trim() || 'Responsável técnico'), '<w:keepNext/><w:jc w:val="center"/>') + par(r(d.dados.art.trim() ? 'ART/RRT/TRT ' + d.dados.art.trim() : 'ART/RRT/TRT'), '<w:spacing w:after="300"/><w:jc w:val="center"/>') + m.notas.map(t => par(r(t, '<w:sz w:val="16"/>'), '<w:spacing w:after="20"/>')).join('');
-  return pacoteDocx(corpo);
+  const m = textoMemorial(d, polys, quando), x = d.dados, quem = x.responsavel.trim(), art = x.art.trim(), mat = x.matricula.trim() ? 'Matrícula ' + x.matricula.trim() : '', W = 9400;
+  const r = (t: string, o = '') => '<w:r>' + (o ? '<w:rPr>' + o + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>', par = (c: string, o = '') => '<w:p><w:pPr>' + o + '</w:pPr>' + c + '</w:p>', B = '<w:b/>', fundo = '<w:shd w:val="clear" w:color="auto" w:fill="' + GELO + '"/>';
+  const cab = (t: string) => par(r(t, B + '<w:color w:val="' + VERDE + '"/>'), '<w:keepNext/><w:spacing w:before="280" w:after="80"/>'), risco = '<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CFD9D3"/></w:tcBorders>';
+  const linha = (a: string, b: string) => '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + [[a, 2700, B, fundo], [b, 6700, '', '']].map(([t, w, o, f]) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + risco + f + '</w:tcPr>' + par(r(String(t), String(o)), '<w:spacing w:before="60" w:after="60"/>') + '</w:tc>').join('') + '</w:tr>';
+  const corpo = par(r(m.titulo, B + '<w:sz w:val="30"/>'), '<w:spacing w:before="60" w:after="220"/><w:jc w:val="center"/>')
+    + '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2700"/><w:gridCol w:w="6700"/></w:tblGrid>' + m.campos.map(([a, b]) => linha(a, b)).join('') + '</w:tbl>'
+    + m.perimetros.map(q => cab(q.titulo) + par(r(q.resumo, B)) + par(r(q.texto), '<w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="both"/>')).join('')
+    + par('', '<w:keepNext/><w:spacing w:before="700"/>') + par(r('________________________________________'), '<w:keepNext/><w:jc w:val="center"/>') + par(r(quem || 'Responsável técnico'), '<w:keepNext/><w:jc w:val="center"/>') + par(r(art ? 'ART/RRT/TRT ' + art : 'ART/RRT/TRT'), '<w:spacing w:after="300"/><w:jc w:val="center"/>')
+    + m.notas.map(t => par(r(t, '<w:color w:val="3C4A42"/><w:sz w:val="16"/>'), '<w:keepLines/><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="1F8A67"/></w:pBdr>' + fundo + '<w:spacing w:before="0" w:after="0" w:line="280" w:lineRule="auto"/><w:ind w:left="200"/>')).join('');
+  const logo = logoDoResponsavel();
+  return pacoteDocx(corpo, { largura: W, cab: cabecalho(W, logo, quem || 'Memorial descritivo', quem ? 'Responsável técnico' + (art ? ' · ART/RRT/TRT ' + art : '') : mat), rod: rodape(W, ['Memorial descritivo', mat, 'Gerado no ' + SITE.nome].filter(Boolean).join(' · ')), logo });
 }
 export const zipMemorial = (d: Doc, polys: { p: Poligono; res: Avaliacao }[]) => zip(memorialDocx(d, polys));

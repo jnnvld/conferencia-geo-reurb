@@ -19,6 +19,7 @@ import { Conferir } from './telas/Conferir';
 import { Conversor } from './telas/Conversor';
 import { Lote } from './telas/Lote';
 import { Icone, Protecao } from './telas/pecas';
+import { usarLogo } from './lib/papel';
 import { transicao } from './lib/movimento';
 import { guardarTema, seguirAparelho, temaInicial, usarTema, type Tema } from './lib/tema';
 
@@ -38,6 +39,7 @@ export function App() {
 }
 
 function Site({ eu }: { eu: Perfil }) {
+  useEffect(() => { usarLogo(eu.logo); return () => usarLogo(); }, [eu.logo]);
   // Os documentos são objetos mutáveis (o motor preenche as coordenadas calculadas); "tocar" redesenha a tela.
   const [versao, setVersao] = useState(0), tocar = useCallback(() => setVersao(v => v + 1), []);
   const [aba, setAba] = useState<Aba>('inicio'), [chegou, setChegou] = useState<File[] | null>(null), [inicial, setInicial] = useState<Inicial | null>(null), [cfg, setCfg] = useState<Config>(() => ({ ...CONFIG, quem: eu.nome })), [mapa, setMapaBase] = useState<QualMapa>(mapaGuardado), setMapa = (m: QualMapa) => { setMapaBase(m); guardarMapa(m); };
