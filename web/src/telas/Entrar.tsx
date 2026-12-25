@@ -13,8 +13,8 @@ export function Entrar({ eu, motivo }: { eu: Perfil | null; motivo: string }) {
   const aceitar = !!eu && !eu.trocar_senha;
   return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className={'cartao' + (aceitar ? ' largo' : '')}>{!aceitar && <p className="chamada">Conferência técnica de certidões e memoriais descritivos</p>}
     {aceitar ? <Aceite eu={eu} /> : eu ? <Trocar eu={eu} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
-    {!aceitar && <details className="aviso"><summary><Icone d="escudo" /><span><strong>O PDF e o texto da certidão não saem do seu aparelho.</strong> Os dados conferidos ficam no seu histórico. <u>Saiba mais</u></span></summary><p>Ficam registrados na sua conta: documentos lidos, medidas, correções e arquivos gerados. O administrador vê os registros de todos. CPF é mascarado.</p></details>}
-    </div><div className="formatos">Gera DXF, KMZ, KML, LandXML, PDF, Word e Excel{!aceitar && <><br /><LerTermos /></>}</div></div></div></main>;
+    {!aceitar && <details className="aviso"><summary><Icone d="escudo" /><span><strong>Privacidade:</strong> o PDF e o texto da certidão permanecem no seu dispositivo. <u>Saiba mais</u></span></summary><p>No histórico são registrados os dados lidos, as correções realizadas e os arquivos gerados. Somente o próprio usuário e os administradores têm acesso a essas informações.</p><p>O sistema oculta os números de CPF que reconhece. Revise os dados antes de prosseguir.</p></details>}
+    </div><div className="formatos">Realize a leitura de certidões e memoriais descritivos e baixe os arquivos em DXF, KML, KMZ, LandXML, PDF, Word e Excel.{!aceitar && <><br /><LerTermos /></>}</div></div></div></main>;
 }
 function Formulario({ titulo, botao, enviar, inicial = '', children }: { titulo: string; botao: string; enviar: () => Promise<void>; inicial?: string; children: ReactNode }) {
   const [m, setM] = useState<Msg>({ t: inicial, ruim: !!inicial }), [vai, setVai] = useState(false); useEffect(() => { if (inicial) setM({ t: inicial, ruim: true }); }, [inicial]);
