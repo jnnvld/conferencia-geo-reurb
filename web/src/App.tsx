@@ -7,6 +7,7 @@ import type { ItemLote } from './lib/lote';
 import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
 import { Entrar } from './telas/Entrar';
+import { Pino } from './telas/Marca';
 import { Historico } from './telas/Historico';
 import { Usuarios } from './telas/Usuarios';
 import { Conferir } from './telas/Conferir';
@@ -73,7 +74,7 @@ function Site({ eu }: { eu: Perfil }) {
 
   return <>
     <header className="top">
-      <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 24 10 7l16 4-3 15z" fill="currentColor" fillOpacity=".16" stroke="currentColor" strokeWidth="2" /><g fill="var(--terra)"><circle cx="6" cy="24" r="3" /><circle cx="10" cy="7" r="3" /><circle cx="26" cy="11" r="3" /><circle cx="23" cy="26" r="3" /></g></svg>Conferência Geo REURB</h1>
+      <h1><Pino />Conferência Geo REURB</h1>
       <nav role="tablist" aria-label="Ferramentas" onKeyDown={teclas}>
         {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => setAba(id)}>{t}</button>)}
       </nav>

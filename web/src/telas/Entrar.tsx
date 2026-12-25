@@ -3,25 +3,27 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { erro } from '../lib/arquivos';
 import { anotar } from '../lib/historico';
 import { contas, entrar, sair, trocarSenha, type Perfil } from '../lib/nuvem';
-import { Senha, Status, type Msg } from './pecas';
+import { FundoEntrada, Logo, MapaEntrada } from './Marca';
+import { Icone, Senha, Status, type Msg } from './pecas';
 
 const REGRA = 'Use pelo menos 10 caracteres.';
 export function Entrar({ trocar, motivo }: { trocar: Perfil | null; motivo: string }) {
   const [ativar, setAtivar] = useState(location.hash === '#ativar'); useEffect(() => { const f = () => setAtivar(location.hash === '#ativar'); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  return <main className="entrada"><h1>Conferência Geo REURB</h1><p className="hint">Conferência técnica de certidões e memoriais descritivos</p>
+  return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className="cartao"><p className="chamada">Conferência técnica de certidões e memoriais descritivos</p>
     {trocar ? <Trocar eu={trocar} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
-    <p className="hint">O que você fizer no site fica registrado na sua conta: documentos lidos, correções e arquivos gerados. O administrador vê os registros de todos. O arquivo da certidão e o texto dela não são enviados.</p></main>;
+    <details className="aviso"><summary><Icone d="escudo" /><span><strong>O PDF e o texto da certidão não saem do seu aparelho.</strong> Os dados conferidos ficam no seu histórico. <u>Saiba mais</u></span></summary><p>Ficam registrados na sua conta: documentos lidos, medidas, correções e arquivos gerados. O administrador vê os registros de todos. CPF é mascarado.</p></details>
+    </div><p className="formatos">Gera DXF, KMZ, KML, LandXML, PDF, Word e Excel</p></div></div></main>;
 }
 function Formulario({ titulo, botao, enviar, inicial = '', children }: { titulo: string; botao: string; enviar: () => Promise<void>; inicial?: string; children: ReactNode }) {
   const [m, setM] = useState<Msg>({ t: inicial, ruim: !!inicial }), [vai, setVai] = useState(false); useEffect(() => { if (inicial) setM({ t: inicial, ruim: true }); }, [inicial]);
   const mandar = async (e: FormEvent) => { e.preventDefault(); if (vai) return; setVai(true); setM({ t: 'Aguarde…' }); try { await enviar(); setM({ t: '' }); } catch (x) { setM({ t: erro(x), ruim: true }); } finally { setVai(false); } };
-  return <form onSubmit={mandar}><h2>{titulo}</h2>{children}<button className="primary" type="submit" disabled={vai}>{botao}</button><Status m={m} /></form>;
+  return <form onSubmit={mandar}><h2 className={titulo === 'Entrar' ? 'oculto' : undefined}>{titulo}</h2>{children}<button className="primary" type="submit" disabled={vai}>{botao}<Icone d="seta" /></button><Status m={m} /></form>;
 }
 function Login({ motivo }: { motivo: string }) {
   const [email, setEmail] = useState(''), [senha, setSenha] = useState('');
-  return <Formulario titulo="Entrar" botao="Entrar" inicial={motivo} enviar={async () => { const p = await entrar(email, senha); if (!p.trocar_senha) anotar('Entrou'); }}>
-    <label className="field">E-mail<input type="email" required value={email} autoComplete="username" autoCapitalize="none" onChange={e => setEmail(e.target.value)} /></label><Senha rotulo="Senha" v={senha} set={setSenha} />
-    <p className="hint">Sem conta ou esqueceu a senha? Peça ao administrador.</p></Formulario>;
+  return <><Formulario titulo="Entrar" botao="Entrar" inicial={motivo} enviar={async () => { const p = await entrar(email, senha); if (!p.trocar_senha) anotar('Entrou'); }}>
+    <label className="field">E-mail<span className="com-icone"><Icone d="carta" /><input type="email" aria-label="E-mail" required value={email} placeholder="seu@email.com.br" autoComplete="username" autoCapitalize="none" onChange={e => setEmail(e.target.value)} /></span></label><Senha rotulo="Senha" v={senha} set={setSenha} />
+    </Formulario><p className="ajuda">Precisa de acesso ou esqueceu a senha?<br /><strong>Fale com o administrador.</strong></p></>;
 }
 function Trocar({ eu }: { eu: Perfil }) {
   const [a, setA] = useState(''), [n, setN] = useState(''), [r, setR] = useState('');
