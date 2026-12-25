@@ -8,7 +8,7 @@ import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
 import { VERSAO_TERMOS } from './lib/termos';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
 import { Entrar } from './telas/Entrar';
-import { Pino } from './telas/Marca';
+import { MarcaTopo } from './telas/Marca';
 import { Historico } from './telas/Historico';
 import { Usuarios } from './telas/Usuarios';
 import { Conferir } from './telas/Conferir';
@@ -77,7 +77,7 @@ function Site({ eu }: { eu: Perfil }) {
 
   return <>
     <header className="top">
-      <h1 aria-label="Conferência Geo REURB"><Pino /><span aria-hidden="true"><small>Conferência</small>Geo <b>REURB</b></span></h1>
+      <h1><MarcaTopo /></h1>
       <nav role="tablist" aria-label="Ferramentas" onKeyDown={teclas}>
         {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-label={t} aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => setAba(id)}><Icone d={ICONE[id]} /><span className="longo">{t}</span><span className="curto">{id === 'lote' ? 'Em lote' : t.replace(/ (documento|arquivos)$/, '')}</span></button>)}
       </nav>

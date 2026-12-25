@@ -1,11 +1,10 @@
 /* Identidade: logotipo e o mapa da tela de entrada. */
-import { useId } from 'react';
-import { ALVO, ANEL, BRASIL, CURVAS, FUNDO, FUNDO_MESTRAS, LADOS, LIMITE, LOTES, MESTRAS } from './arte';
+import { ALVO, CURVAS, FUNDO, FUNDO_MESTRAS, LADOS, LIMITE, LOTES, MESTRAS } from './arte';
 
 /** Marca completa: a imagem (clara ou escura) vem do estilo, para carregar só a do tema em uso. */
 export const Logo = () => <span className="logo" role="img" aria-label="Conferência Geo REURB, regularização fundiária urbana" />;
-/** Símbolo reduzido: só o contorno e o Brasil, para ler bem em tamanho pequeno. */
-export const Pino = () => { const g = useId(); return <svg viewBox="0 0 99 126" aria-hidden="true"><defs><linearGradient id={g}><stop offset="0" style={{ stopColor: 'var(--marca)' }} /><stop offset="1" style={{ stopColor: 'var(--marca-v)' }} /></linearGradient></defs><path d={ANEL} fill={`url(#${g})`} /><path d={BRASIL} fill="var(--marca-v)" /></svg>; };
+/** A mesma marca sem a linha de baixo, que ficaria ilegível na altura do cabeçalho. */
+export const MarcaTopo = () => <span className="marca-topo" role="img" aria-label="Conferência Geo REURB" />;
 /** Curvas de nível que viram lotes; um deles com vértices e medidas, como na planta. */
 export const MapaEntrada = () => <svg className="mapa-entrada" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
   <rect width="800" height="1000" fill="var(--mata)" /><g fill="none" stroke="var(--curva)"><path d={CURVAS} strokeWidth="1" /><path d={MESTRAS} strokeWidth="2" /></g><path d={LIMITE} fill="var(--urbano)" /><path d={LOTES} fill="none" stroke="var(--lote)" strokeWidth="1.3" strokeLinejoin="round" />
