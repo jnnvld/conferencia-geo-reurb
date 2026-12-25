@@ -29,9 +29,9 @@ const F = Geo.fmt, NADA: Msg = { t: '' };
 const temOriginal = (f: File) => /\.(pdf|png|jpe?g|webp|bmp)$/i.test(f.name) || f.type === 'application/pdf' || (f.type.startsWith('image/') && !ehVetor(f)); // o navegador chama DXF de imagem
 const numeroOuVazio = (s: string) => !s || numero(s) != null;
 let seq = 0; const ids = new WeakMap<object, number>(), idDe = (v: object) => { let i = ids.get(v); if (!i) ids.set(v, i = ++seq); return i; };
-interface Props { doc: Doc; /** Muda a cada "tocar". */ versao: number; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: QualMapa; ligarMapa: (m: QualMapa) => void; visivel: boolean }
+interface Props { doc: Doc; /** Muda a cada "tocar". */ versao: number; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: QualMapa; ligarMapa: (m: QualMapa) => void; visivel: boolean; /** Arquivos escolhidos na tela inicial. */ chegou: File[] | null; pegou: () => void }
 
-export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, ligarMapa, visivel }: Props) {
+export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, ligarMapa, visivel, chegou, pegou }: Props) {
   const [st, setSt] = useState<Msg>(() => doc.ocr ? { t: 'Lido por OCR. Compare os números com o original.' } : NADA), [prog, setProg] = useState<number | null>(null), [pag, setPag] = useState(''), [ocr, setOcr] = useState(false);
   const [original, setOriginal] = useState(false), [sel, setSel] = useState(-1), [rev, setRev] = useState<Msg>(NADA), [exp, setExp] = useState<Msg>(NADA), [ver, setVer] = useState<'desenho' | 'planta'>('desenho');
   const txt = useRef<HTMLTextAreaElement>(null), tab = useRef<HTMLTableSectionElement>(null), quemRef = useRef<HTMLSpanElement>(null);
@@ -66,6 +66,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   /** Toda correção guarda quem a fez. */
   const comNome = () => { if (cfg.quem.trim()) return true; setRev({ t: 'Informe quem está conferindo antes de corrigir. O nome fica registrado em cada correção.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return false; };
   function aposLer(d: Doc, e: string | null, ok: Msg) { setSel(-1); setRev(NADA); setExp(NADA); setSt(e ? { t: e, ruim: true } : ok); if (d === doc) tocar(); else novo(d); }
+  useEffect(() => { if (chegou) { pegou(); void receber(chegou); } }, [chegou]); // eslint-disable-line
   async function receber(files: File[], comOcr = ocr) {
     if (lendo || (!item && !segue('Abrir outro documento'))) return; const ac = parar.current = new AbortController(); setProg(0);
     try {
