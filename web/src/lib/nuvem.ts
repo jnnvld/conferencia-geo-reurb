@@ -1,7 +1,7 @@
 /* Conta e servidor: sessão, chamadas ao banco e à função de contas. A chave abaixo é pública por natureza; o acesso é decidido pelas regras do banco. */
 import { ACEITE, VERSAO_TERMOS } from './termos';
 const URL_ = 'https://rjownxukezyvfclfxdzs.supabase.co', CHAVE = 'sb_publishable_XML-JKlZP5pXfx_lrFOxXA_MHRj-8lo', GUARDA = 'geo-reurb-sessao';
-export interface Perfil { id: string; nome: string; email: string; papel: 'admin' | 'usuario'; ativo: boolean; trocar_senha: boolean; criado_em?: string; termos?: string }
+export interface Perfil { id: string; nome: string; email: string; papel: 'admin' | 'usuario'; ativo: boolean; trocar_senha: boolean; criado_em?: string; termos?: string; telefone?: string; endereco?: string; matricula?: string; foto?: string }
 interface Sessao { acesso: string; renova: string; vence: number; perfil: Perfil }
 export class ErroServidor extends Error { constructor(m: string, public status: number) { super(m); } }
 /** Sem conexão com o servidor (diferente de recusa). */
@@ -27,7 +27,7 @@ async function recusa(r: Response): Promise<never> {
   throw new ErroServidor(c === 'invalid_credentials' ? 'E-mail ou senha incorretos.' : c === 'user_banned' ? 'Esta conta está bloqueada. Fale com o suporte.' : m || 'Pedido recusado (' + r.status + ').', r.status);
 }
 async function buscarPerfil(id: string, jwt: string): Promise<Perfil> {
-  const r = await pedir('/rest/v1/perfis?select=id,nome,email,papel,ativo,trocar_senha&id=eq.' + id, { jwt }); if (!r.ok) return recusa(r); const p = (await r.json() as Perfil[])[0];
+  const r = await pedir('/rest/v1/perfis?select=id,nome,email,papel,ativo,trocar_senha,telefone,endereco,matricula,foto&id=eq.' + id, { jwt }); if (!r.ok) return recusa(r); const p = (await r.json() as Perfil[])[0];
   if (!p?.ativo) throw new ErroServidor('Esta conta está bloqueada ou não existe mais. Fale com o suporte.', 403);
   if (p.trocar_senha) return p; if (sessao?.perfil.id === id && sessao.perfil.termos === VERSAO_TERMOS) return { ...p, termos: VERSAO_TERMOS };
   const a = await pedir('/rest/v1/eventos?select=detalhe&usuario=eq.' + id + '&acao=eq.' + encodeURIComponent(ACEITE) + '&detalhe=eq.' + encodeURIComponent('versão ' + VERSAO_TERMOS) + '&limit=1', { jwt }); if (!a.ok) return recusa(a); return (await a.json() as unknown[]).length ? { ...p, termos: VERSAO_TERMOS } : p;
@@ -69,4 +69,6 @@ export const registrarNoServidor = (r: unknown) => autenticado('/rest/v1/rpc/reg
 export async function aceitarTermos() { await registrarNoServidor({ evento: { id: crypto.randomUUID(), acao: ACEITE, detalhe: 'versão ' + VERSAO_TERMOS, em: new Date().toISOString() } }); if (sessao) guardar({ ...sessao, perfil: { ...sessao.perfil, termos: VERSAO_TERMOS } }); }
 export const excluirNoServidor = (id: string) => autenticado('/rest/v1/conferencias?id=eq.' + id, { metodo: 'DELETE' });
 export async function contas(acao: string, d: Record<string, unknown> = {}): Promise<{ senha?: string }> { const o = { metodo: 'POST', corpo: { acao, ...d } }, r = acao === 'ativar' ? await pedir('/functions/v1/contas', o) : await autenticado('/functions/v1/contas', o); if (!r.ok) return recusa(r); return json(r); }
+/** Sem id, edita a própria conta. O perfil guardado aqui é lido de novo do servidor. */
+export async function salvarDados(id: string | null, d: Record<string, string>, atual?: string) { await contas('dados', { ...d, ...(id && { id }), ...(atual !== undefined && { atual }) }); if (!id) await revalidar(); }
 export async function trocarSenha(atual: string, nova: string) { const p = sessao!.perfil; await contas('trocar', { atual, nova }); await entrar(p.email, nova); }

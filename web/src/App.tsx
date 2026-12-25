@@ -11,6 +11,7 @@ import { ArquivoPronto } from './telas/Avisos';
 import { Entrar } from './telas/Entrar';
 import { guardarMapa, mapaGuardado, type QualMapa } from './telas/Mapa';
 import { MarcaTopo } from './telas/Marca';
+import { Avatar, MeusDados } from './telas/MeusDados';
 import { Historico } from './telas/Historico';
 import { Usuarios } from './telas/Usuarios';
 import { Conferir } from './telas/Conferir';
@@ -70,6 +71,7 @@ function Site({ eu }: { eu: Perfil }) {
   const retirar = (it: ItemLote) => { const n = it.doc.leitura?.review.log.length; if (n && !confirm('Retirar ' + it.file.name + ' descarta ' + n + ' correção(ões) feitas nele. Continuar?')) return; itens.current = itens.current.filter(x => x !== it); if (aberto === it) setAberto(null); tocar(); };
   const teclas = (e: KeyboardEvent) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? 2 : 0; if (!d) return; const n = abas[(abas.findIndex(a => a[0] === aba) + (d === 1 ? 1 : abas.length - 1)) % abas.length][0]; setAba(n); document.getElementById('aba-' + n)?.focus(); };
   const doc = aberto?.doc ?? avulso, admin = eu.papel === 'admin', abas: [Aba, string][] = admin ? [...ABAS, ['usuarios', 'Usuários']] : ABAS;
+  const [dados, setDados] = useState(false), inicio = () => { setAba('conferir'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const [fila, setFila] = useState(0); useEffect(() => { void pendentes().then(setFila); return aoMudarFila(setFila); }, []);
   async function encerrar() {
     if (docs.current().some(d => d.leitura && !d.reaberto && (d.leitura.review.log.length || d.leitura.review.table)) && !confirm('Sair fecha os documentos abertos. O que você já fez está no histórico. Sair?')) return;
@@ -79,14 +81,15 @@ function Site({ eu }: { eu: Perfil }) {
 
   return <>
     <header className="top">
-      <h1><MarcaTopo /></h1>
+      <h1><button onClick={inicio} aria-label="Conferência Geo REURB: voltar ao início" title="Voltar ao início"><MarcaTopo /></button></h1>
       <nav role="tablist" aria-label="Ferramentas" onKeyDown={teclas}>
         {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-label={t} aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => setAba(id)}><Icone d={ICONE[id]} /><span className="longo">{t}</span><span className="curto">{id === 'lote' ? 'Em lote' : t.replace(/ (documento|arquivos)$/, '')}</span></button>)}
       </nav>
-      <div className="conta"><span className="avatar" aria-hidden="true">{eu.nome.trim().split(/\s+/).filter((_, i, a) => !i || i === a.length - 1).map(x => x[0].toUpperCase()).join('')}</span><p className="lema">{eu.nome}<small role="status" className={fila ? 'fila' : undefined}>{fila > 0 ? fila + ' registro(s) a enviar' : admin ? 'Administrador' : 'Usuário'}</small></p>
+      <div className="conta"><button className="eu" onClick={() => setDados(true)} aria-label="Meus dados" title="Meus dados"><Avatar nome={eu.nome} foto={eu.foto} /></button><p className="lema">{eu.nome}<small role="status" className={fila ? 'fila' : undefined}>{fila > 0 ? fila + ' registro(s) a enviar' : admin ? 'Administrador' : 'Usuário'}</small></p>
         <button className="tema" onClick={trocarTema} aria-label={tema === 'claro' ? 'Modo noturno' : 'Modo claro'} title={tema === 'claro' ? 'Modo noturno' : 'Modo claro'}><Icone key={tema} d={tema === 'claro' ? 'lua' : 'sol'} /></button>
         <button className="sair" onClick={encerrar} aria-label="Sair" title="Sair"><Icone d="sair" /></button></div>
     </header>
+    {dados && <MeusDados de={eu} eu={eu} fechar={() => setDados(false)} />}
     <main id="tela-conferir" role="tabpanel" aria-labelledby="aba-conferir" hidden={aba !== 'conferir'}>
       <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} versao={versao} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={setMapa} visivel={aba === 'conferir'}
         novo={d => { setAberto(null); setAvulso(d); }} item={aberto ? { nome: aberto.file.name, voltar: () => { setAberto(null); setAba('lote'); } } : null} /></Protecao>
