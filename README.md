@@ -11,7 +11,7 @@ Não lê DWG, DOC, XLS nem RTF: salve antes como DXF, DOCX ou XLSX. As curvas sa
 
 - O acesso é por conta, criada pelo administrador na aba Usuários.
 - Os documentos são lidos no próprio navegador. O arquivo e o texto da certidão não são enviados a nenhum servidor.
-- O histórico guarda no servidor (Supabase, em São Paulo), por usuário, só os dados conferidos: nome do arquivo, matrícula, imóvel, vértices, medidas, confrontantes, sistema, correções e ações. CPF é mascarado. Com isso os arquivos são gerados de novo. Cada usuário vê o próprio histórico; o administrador vê o de todos.
+- O histórico guarda no servidor (Supabase, em São Paulo), por usuário, só os dados conferidos: nome do arquivo, matrícula, imóvel, vértices, medidas, confrontantes, sistema, correções e ações. CPF é mascarado. Com isso os arquivos são gerados de novo. Cada usuário vê o próprio histórico; o administrador vê o de todos. Cada documento é apagado seis meses depois do último uso pelo dono (rotina diária em `banco/limpeza.sql`).
 - Inconsistências não impedem gerar os arquivos: o usuário corrige a tabela ou escolhe Gerar como está. O relatório de inconsistências acompanha os arquivos e sai em Word, Excel e PDF.
 - Depois da primeira visita, os arquivos do site ficam guardados no navegador: ele abre mais rápido e também sem internet. O OCR e as grades são guardados no primeiro uso. Nenhum documento é guardado.
 - Os mapas (Google Maps e OpenStreetMap) ficam desligados até o usuário escolher um; a escolha fica guardada no aparelho.

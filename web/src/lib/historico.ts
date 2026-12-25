@@ -27,6 +27,13 @@ export const situacao = (d: Doc, r: Avaliacao | null) => {
   return v.table && v.crs ? (inc ? 'Com inconsistências' : 'Conferida') : inc ? 'Como está, com inconsistências' : 'Como está';
 };
 
+/** Prazo do documento no histórico, contado do último uso pelo dono. A rotina que apaga está em banco/limpeza.sql: mude nos dois lugares. */
+export const MESES = 6;
+export function expira(ultimoUso: string, agora = new Date()): { data: Date; dias: number } {
+  const d = new Date(ultimoUso), dia = d.getDate(); d.setMonth(d.getMonth() + MESES); if (d.getDate() !== dia) d.setDate(0); // 31/08 vira 28/02
+  const z = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()); return { data: d, dias: Math.round((z(d) - z(agora)) / 864e5) };
+}
+
 interface Marca { id: string; ultimo: string; versao: string }
 const marcas = new WeakMap<object, Marca>();
 /** Continua o mesmo registro ao reabrir pelo histórico. */

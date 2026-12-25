@@ -1,20 +1,27 @@
 /* Histórico: documentos de cada usuário, com as ações feitas e os arquivos para baixar de novo. */
 import { useCallback, useEffect, useState } from 'react';
 import { Geo } from '../motor/geo.js';
-import { baixar, erro } from '../lib/arquivos';
+import { baixar, erro, nomeArquivo, zip, type Entrada } from '../lib/arquivos';
 import { avaliar, poligono, sistema, travas, type Config, type Doc } from '../lib/documento';
 import { CONVERSOES, converter, FORMATOS, gerar, podeGerar, type Arquivo, type Formato, type FormatoConv } from '../lib/exportar';
 import { garantirGrade } from '../lib/grades';
-import { anotar, anotarConv, anotarDoc, aoMudarFila, ligar, restaurar, type Dados } from '../lib/historico';
+import { anotar, anotarConv, anotarDoc, aoMudarFila, expira, ligar, MESES, restaurar, type Dados } from '../lib/historico';
 import { excluirNoServidor, listar, type Perfil } from '../lib/nuvem';
 import { carregarZonas } from '../lib/zonas';
 import { MinhaSenha } from './Usuarios';
-import { Baixar, Status, type Msg } from './pecas';
+import { Baixar, Icone, Status, type Msg } from './pecas';
 
 interface Conf { id: string; usuario: string; tipo: 'conferencia' | 'conversao'; arquivo: string; titulo: string; matricula: string; imovel: string; sistema: string; area: number | null; vertices: number | null; situacao: string; criado_em: string; atualizado_em: string; perfis: { nome: string } | null }
 interface Ev { id: string; acao: string; formato: string | null; detalhe: string; em: string; versao: string | null; conferencia: string | null; perfis: { nome: string } | null }
 const quando = (s: string) => new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), N = 30, F = Geo.fmt;
 const TODOS = { ...CONVERSOES, ...FORMATOS } as Record<string, { t: string }>, chaveDe = (rotulo: string | null, tipo: string) => Object.entries(tipo === 'conversao' ? CONVERSOES : FORMATOS).find(([, x]) => x.t === rotulo)?.[0] ?? null;
+const bytes = async (x: BlobPart) => new Uint8Array(await new Blob([x]).arrayBuffer());
+/** Junta vários arquivos em um ZIP. Se algum formato falhar, os outros saem e a mensagem diz qual faltou. */
+async function juntar(nome: string, l: [string, () => Arquivo | Promise<Arquivo>][]): Promise<Arquivo> {
+  const fs: Entrada[] = [], falhas: string[] = []; for (const [t, f] of l) try { const a = await f(); fs.push({ name: a.nome, data: await bytes(a.dado) }); } catch (e) { falhas.push(t + ' (' + erro(e) + ')'); }
+  if (!fs.length) throw new Error('Nenhum arquivo pôde ser gerado: ' + falhas.join('; ') + '.');
+  const n = nomeArquivo(nome) + '_completo.zip'; return { dado: zip(fs), nome: n, mime: 'application/zip', msg: n + ' gerado com ' + fs.length + ' arquivos.' + (falhas.length ? ' Não saiu: ' + falhas.join('; ') + '.' : '') };
+}
 const versoes = new Map<string, Dados>();
 async function abrirVersao(id: string): Promise<Dados> { let d = versoes.get(id); if (!d) { const r = await listar<{ dados: Dados }>('versoes', 'select=dados&id=eq.' + id); if (!r.l[0]) throw new Error('Esta versão não está mais no histórico.'); d = r.l[0].dados; versoes.set(id, d); if (versoes.size > 20) versoes.delete(versoes.keys().next().value!); } return structuredClone(d); }
 
@@ -35,6 +42,7 @@ export function Historico({ eu, reabrir }: { eu: Perfil; reabrir: (d: Doc, c: Co
     <div className="row"><div className="seg" role="group" aria-label="O que listar"><button aria-pressed={modo === 'docs'} onClick={() => trocar('docs')}>Documentos</button><button aria-pressed={modo === 'acoes'} onClick={() => trocar('acoes')}>Todas as ações</button></div>
       <label className="field grow">Buscar <input type="search" value={busca} placeholder={modo === 'docs' ? 'matrícula, imóvel ou arquivo' : 'ação, formato ou arquivo'} onChange={e => setBusca(e.target.value)} /></label>
       {admin && <label className="field">Usuário <select value={quem} onChange={e => setQuem(e.target.value)}><option value="">Todos</option>{gente.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}</div>
+    {modo === 'docs' && <p className="hint">Cada documento fica no histórico por {MESES} meses depois do último uso. Baixar de novo renova o prazo. Para guardar por mais tempo, salve no Google Drive.</p>}
     <Status m={m} />
     {!l ? <p className="hint">Carregando…</p> : !l.length ? !m.ruim && <p className="hint">{busca || quem ? 'Nada encontrado com esse filtro.' : 'Ainda não há registros. Os documentos que você conferir ou converter aparecem aqui.'}</p>
       : modo === 'docs' ? <ul className="historico">{(l as Conf[]).map(c => <Documento key={c.id} c={c} eu={eu} reabrir={reabrir} mudou={() => setVez(v => v + 1)} />)}</ul>
@@ -45,25 +53,32 @@ export function Historico({ eu, reabrir }: { eu: Perfil; reabrir: (d: Doc, c: Co
 }
 
 function Documento({ c, eu, reabrir, mudou }: { c: Conf; eu: Perfil; reabrir: (d: Doc, cfg: Config) => void; mudou: () => void }) {
-  const admin = eu.papel === 'admin', meu = c.usuario === eu.id, [aberto, setAberto] = useState(false), [ev, setEv] = useState<Ev[] | null>(null), [m, setM] = useState<Msg>({ t: '' }), ultima = ev?.find(e => e.versao)?.versao ?? null;
+  const admin = eu.papel === 'admin', meu = c.usuario === eu.id, [aberto, setAberto] = useState(false), [ev, setEv] = useState<Ev[] | null>(null), [m, setM] = useState<Msg>({ t: '' }), [drive, setDrive] = useState(''), ultima = ev?.find(e => e.versao)?.versao ?? null;
   useEffect(() => { if (!aberto) return; let vivo = true; listar<Ev>('eventos', 'select=*&order=em.desc&conferencia=eq.' + c.id, 0, 200).then(r => { if (vivo) setEv(r.l); }, e => { if (vivo) setM({ t: erro(e), ruim: true }); }); return () => { vivo = false; }; }, [aberto, c.id, c.atualizado_em]);
   /** Gera o arquivo com os dados guardados naquela versão. */
-  async function sai(versao: string, f: string): Promise<boolean> {
+  async function sai(versao: string, f: string, paraDrive = false): Promise<boolean> {
     try {
-      setM({ t: 'Gerando…' }); const d = await abrirVersao(versao), rot = TODOS[f].t; let a: Arquivo;
-      if (d.tipo === 'conversao') a = converter(f as FormatoConv, d.conv);
-      else { const { doc, cfg } = restaurar(d), p = poligono(doc)!; await Promise.all([doc.crs.datum && doc.crs.datum !== 'LOCAL' ? garantirGrade(doc.crs.datum) : null, carregarZonas()]); const res = avaliar(doc, p, cfg); const falta = f.startsWith('rel') ? [] : travas(doc, res, true); if (falta.length) throw new Error('Falta ' + falta.join('; ') + '. Abra na conferência, ou escolha lá Gerar como está.'); a = await gerar(f as Formato, { doc, p, res, cfg }); if (meu) { ligar(doc, c.id); anotarDoc('Baixou de novo', doc, cfg, a.nome, rot); } }
-      baixar(a.dado, a.nome, a.mime); setM({ t: a.msg }); if (d.tipo === 'conversao' && meu) { ligar(d, c.id); anotarConv('Baixou de novo', d, d.conv, a.nome, rot); } if (!meu) anotar('Baixou do histórico de outro usuário', (c.perfis?.nome ?? '') + ': ' + a.nome, rot); return true;
+      setM({ t: 'Gerando…' }); setDrive(''); const d = await abrirVersao(versao), rot = TODOS[f].t; let a: Arquivo;
+      if (d.tipo === 'conversao') a = f === 'tudo' ? await juntar(d.conv.nome.replace(/\.[^.]+$/, ''), (Object.keys(CONVERSOES) as FormatoConv[]).filter(k => podeGerar(k, d.conv.crs)).map(k => [CONVERSOES[k].t, () => converter(k, d.conv)])) : converter(f as FormatoConv, d.conv);
+      else { const { doc, cfg } = restaurar(d), p = poligono(doc)!; await Promise.all([doc.crs.datum && doc.crs.datum !== 'LOCAL' ? garantirGrade(doc.crs.datum) : null, carregarZonas()]); const res = avaliar(doc, p, cfg); const so = f === 'tudo' && c.situacao === 'Falta revisar', falta = so || f.startsWith('rel') ? [] : travas(doc, res, true); if (falta.length) throw new Error('Falta ' + falta.join('; ') + '. Abra na conferência, ou escolha lá Gerar como está.'); a = so ? await juntar(doc.titulo, (['relpdf', 'reldocx', 'relxlsx'] as Formato[]).map(k => [FORMATOS[k].t, () => gerar(k, { doc, p, res, cfg })])) : await gerar(f as Formato, { doc, p, res, cfg }); if (meu) { ligar(doc, c.id); anotarDoc('Baixou de novo', doc, cfg, a.nome, rot); } }
+      baixar(a.dado, a.nome, a.mime); setM({ t: a.msg }); if (paraDrive) setDrive(a.nome); if (d.tipo === 'conversao' && meu) { ligar(d, c.id); anotarConv('Baixou de novo', d, d.conv, a.nome, rot); } if (!meu) anotar('Baixou do histórico de outro usuário', (c.perfis?.nome ?? '') + ': ' + a.nome, rot); return true;
     } catch (e) { setM({ t: erro(e), ruim: true }); return false; }
   }
   async function abrir() { try { const d = await abrirVersao(ultima!); if (d.tipo !== 'conferencia') return; const { doc, cfg } = restaurar(d); if (meu) ligar(doc, c.id); reabrir(doc, cfg); } catch (e) { setM({ t: erro(e), ruim: true }); } }
   async function excluir() { if (!confirm('Excluir do histórico "' + (c.titulo || c.arquivo) + '", com todas as versões e ações? Não há como desfazer.')) return; try { await excluirNoServidor(c.id); anotar('Excluiu do histórico', (c.matricula ? 'Matrícula ' + c.matricula : 'Documento') + ' de ' + (c.perfis?.nome ?? '')); mudou(); } catch (e) { setM({ t: erro(e), ruim: true }); } }
   const fs = Object.entries(c.tipo === 'conversao' ? CONVERSOES : FORMATOS) as [Formato, { t: string }][], [mapa, setMapa] = useState(true); useEffect(() => { if (ultima) abrirVersao(ultima).then(d => setMapa(podeGerar('kml', d.tipo === 'conversao' ? d.conv.crs : sistema(restaurar(d).doc))), () => {}); }, [ultima]);
-  return <li><details onToggle={e => setAberto(e.currentTarget.open)}><summary><strong>{c.imovel || c.titulo || c.arquivo}</strong>{c.matricula && ' · Matrícula ' + c.matricula}<small>{[admin && c.perfis?.nome, quando(c.atualizado_em), c.arquivo, c.area != null && F(c.area, 2) + ' m²', c.sistema].filter(Boolean).join(' · ')}</small><span className={'selo' + (['Conferida', 'Convertida', 'Como está'].includes(c.situacao) ? ' ok' : '')}>{c.situacao}</span></summary>
+  return <li><details onToggle={e => setAberto(e.currentTarget.open)}><summary><strong>{c.imovel || c.titulo || c.arquivo}</strong>{c.matricula && ' · Matrícula ' + c.matricula}<small>{[admin && c.perfis?.nome, quando(c.atualizado_em), c.arquivo, c.area != null && F(c.area, 2) + ' m²', c.sistema].filter(Boolean).join(' · ')}</small><Prazo uso={c.atualizado_em} /><span className={'selo' + (['Conferida', 'Convertida', 'Como está'].includes(c.situacao) ? ' ok' : '')}>{c.situacao}</span></summary>
     {aberto && !ev && !m.ruim && <p className="hint">Carregando…</p>}
-    {ultima && <><h3>Baixar de novo</h3>{c.situacao === 'Falta revisar' && <p className="hint">Por enquanto só há o relatório. Para os outros arquivos, abra na conferência e revise a tabela, ou escolha Gerar como está.</p>}<div className="row">{fs.filter(([f]) => (c.situacao !== 'Falta revisar' || f.startsWith('rel')) && (mapa || podeGerarSemMapa(f))).map(([f, x]) => <Baixar key={f} fn={() => sai(ultima, f)}>Baixar {x.t}</Baixar>)}</div></>}
+    {ultima && <><h3>Baixar de novo</h3>{c.situacao === 'Falta revisar' && <p className="hint">Por enquanto só há o relatório. Para os outros arquivos, abra na conferência e revise a tabela, ou escolha Gerar como está.</p>}<div className="row">{fs.filter(([f]) => (c.situacao !== 'Falta revisar' || f.startsWith('rel')) && (mapa || podeGerarSemMapa(f))).map(([f, x]) => <Baixar key={f} fn={() => sai(ultima, f)}>Baixar {x.t}</Baixar>)}</div>
+      <div className="row"><Baixar fn={() => sai(ultima, 'tudo', true)}>Salvar no Google Drive</Baixar></div>
+      {drive && <p className="hint" role="status">O arquivo <strong>{drive}</strong> foi baixado neste aparelho. Para guardar no Drive: <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">abra o Google Drive</a>, escolha <strong>Novo</strong>, depois <strong>Upload de arquivo</strong>, e selecione esse arquivo.</p>}</>}
     <div className="row">{ultima && c.tipo === 'conferencia' && <button className="primary" onClick={abrir}>Abrir na conferência</button>}{admin && ev && <button onClick={excluir}>Excluir do histórico</button>}</div><Status m={m} />
     {ev && <><h3>O que foi feito</h3><ul className="acoes">{ev.map(e => { const k = chaveDe(e.formato, c.tipo); return <li key={e.id}><time dateTime={e.em}>{quando(e.em)}</time><span>{e.acao}{e.formato && ': ' + e.formato}{e.detalhe && <small>{e.detalhe}</small>}</span>{e.versao && k && e.versao !== ultima && <button className="link" onClick={() => void sai(e.versao!, k)}>Baixar esta versão</button>}</li>; })}</ul></>}
   </details></li>;
+}
+/** Reloginho com a data em que o documento sai do histórico; muda de cor no último mês. */
+function Prazo({ uso }: { uso: string }) {
+  const { data, dias } = expira(uso), d = data.toLocaleDateString('pt-BR'), perto = dias <= 30;
+  return <span className={'prazo' + (perto ? ' perto' : '')}><Icone d="relogio" />{dias <= 0 ? 'Expira hoje' : perto ? 'Expira em ' + dias + (dias === 1 ? ' dia' : ' dias') + ' (' + d + ')' : 'Expira em ' + d}</span>;
 }
 const podeGerarSemMapa = (f: string) => !(TODOS[f] as { mapa?: boolean }).mapa;

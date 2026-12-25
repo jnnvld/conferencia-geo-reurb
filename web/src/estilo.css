@@ -321,3 +321,4 @@ iframe.leaf{display:block;width:100%;border:0}.map .barra{padding:0;margin-botto
 .onde a:not(.botao){color:var(--agua)}
 @media(min-width:1001px){.side{overflow-y:auto;scrollbar-width:thin}.side>*{flex-shrink:0}.side .cad.cheio{flex:1 0 300px;min-height:300px}.side .leaf{height:34vh}}
 .entrada .formatos{text-wrap:balance}.aviso summary u{white-space:nowrap}
+.prazo{grid-column:1;display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:400;color:var(--soft)}.prazo .ico{width:15px;height:15px;flex:none}.prazo.perto{color:var(--bad);font-weight:600}
