@@ -8,8 +8,9 @@ const TEMPO = 5000;
 export function ArquivoPronto() {
   const [l, setL] = useState<string[]>([]), t = useRef(0), parar = () => clearTimeout(t.current), contar = () => { parar(); t.current = window.setTimeout(() => setL([]), TEMPO); };
   useEffect(() => { const sai = aoBaixar(n => { setL(a => [...a.filter(x => x !== n), n]); contar(); }); return () => { sai(); parar(); }; }, []); // eslint-disable-line
+  const nome = l.findLast(n => !/_relatorio\.\w+$/.test(n)) ?? l.at(-1) ?? '', corte = Math.max(nome.lastIndexOf('.'), 0); // o relatório sai junto: o nome mostrado é o do arquivo pedido
   return <div className="avisos" role="status">{l.length > 0 && <div className="pronto" onMouseEnter={parar} onMouseLeave={contar}><MarcaTopo />
-    <div><strong>{l.length === 1 ? 'Arquivo pronto' : l.length + ' arquivos prontos'}</strong><ul>{l.slice(-3).map(n => <li key={n}>{n}</li>)}</ul><small>{l.length > 3 && 'E mais ' + (l.length - 3) + '. '}Veja em Downloads.</small></div>
+    <div><strong title={nome}><span>{nome.slice(0, corte)}</span>{nome.slice(corte)}</strong><small>{l.length === 1 ? '1 arquivo gerado' : l.length + ' arquivos gerados'}</small></div>
     <button className="fechar" aria-label="Fechar aviso" onClick={() => { parar(); setL([]); }}>×</button></div>}</div>;
 }
 
