@@ -46,7 +46,7 @@ export function montarRelatorio(d: Doc, polys: Polys, quando = new Date()): Rela
   ];
   return {
     titulo: 'RELATÓRIO DE INCONSISTÊNCIAS', imovel: x.imovel.trim() || d.titulo.trim() || 'Imóvel não informado', conta: ORDEM.map(s => inc.filter(f => f.sev === s).length), sub: (x.matricula.trim() ? 'Matrícula ' + x.matricula.trim().slice(0, 40) + ' · ' : '') + 'emitido em ' + quando.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
-    campos: [['Documento', d.arquivo], ['Imóvel', ou(x.imovel)], ['Matrícula', ou(x.matricula)], ['Município', ou(x.municipio)], ['Sistema de coordenadas', Geo.describe(crs)], ['Origem do sistema', Conf.crsOrigin(L, crs)],
+    campos: [['Documento', d.arquivo], ['Imóvel', ou(x.imovel)], ['Matrícula', ou(x.matricula)], ['Lote e quadra', [x.lote?.trim(), x.quadra?.trim() && '(Quadra ' + x.quadra.trim() + ')'].filter(Boolean).join(' ') || 'não informado'], ['Proprietário', ou(x.proprietario ?? '')], ['Município', ou(x.municipio)], ['Sistema de coordenadas', Geo.describe(crs)], ['Origem do sistema', Conf.crsOrigin(L, crs)],
       ['Zoneamento', polys.map(({ p, res }, k) => (varios ? 'Perímetro ' + (k + 1) + ': ' : '') + textoZonas(res.check ? enquadrar(p.vertices, crs) : null)).join('; ')], ['Leitura', v.table ? 'Tabela revisada com o documento' : v.comoEsta ? 'Gerado como está, sem revisão dos valores lidos com o original' : 'Ainda não revisada com o original'], ['Conferido por', v.who || 'não informado'], ['Data', quando.toLocaleString('pt-BR')]],
     resumo: contagem(inc) + ' ' + (v.log.length ? v.log.length + ' correção(ões) ou decisão(ões) manual(is), listada(s) abaixo.' : 'Nenhum valor foi alterado: os dados são os lidos no documento.') + (dv.length ? ' Há ' + dv.length + ' número(s) com dúvida de leitura; confira no original.' : ''),
     secoes, notas: ['Os arquivos gerados usam as coordenadas desta tabela. No memorial, azimutes e distâncias são os calculados por elas.', AVISO_ZONAS + ' Fonte: ' + FONTE_ZONAS + '.', Conf.NOTICE],
@@ -54,7 +54,7 @@ export function montarRelatorio(d: Doc, polys: Polys, quando = new Date()): Rela
 }
 
 /** O que as três saídas têm em comum. */
-const TITULO = 'Relatório de inconsistências', PE = SITE.nome + ' · ' + SITE.url, CARTOES = ['Graves', 'Saneáveis', 'A verificar', 'Formais'], FICHA = ['Documento', 'Matrícula', 'Município', 'Conferido por', 'Sistema de coordenadas', 'Origem do sistema', 'Zoneamento', 'Leitura'];
+const TITULO = 'Relatório de inconsistências', PE = SITE.nome + ' · ' + SITE.url, CARTOES = ['Graves', 'Saneáveis', 'A verificar', 'Formais'], FICHA = ['Documento', 'Matrícula', 'Lote e quadra', 'Proprietário', 'Município', 'Conferido por', 'Sistema de coordenadas', 'Origem do sistema', 'Zoneamento', 'Leitura'];
 const VERM = 'B3261E', AMAR = '7A5200', tomCartao = (i: number, n: number): [string, string] => (!n ? ['FFFFFF', '66736B'] : i === 0 ? ['FCEBE8', VERM] : i === 3 ? ['E8F3EC', VERDE] : ['FDF0CF', AMAR]);
 const ficha = (r: Relatorio) => FICHA.map(k => r.campos.find(c => c[0] === k)!);
 /** Cor da situação e da gravidade; vazio nas outras colunas. */

@@ -172,15 +172,24 @@ export function lerDados(t: string): Achados {
 }
 /** Último dono que consta dos atos da matrícula, na ordem do texto. É sugestão: quem confere decide, porque há atos que esta leitura não entende. */
 export function lerProprietario(t: string): string {
-  const x = t.replace(/[|\s]+/g, ' ').replace(/\b(DE|DA|DO|DOS|DAS)[.,'’] (?=[A-ZÀ-Ú]{2})/g, '$1 '), NOME = '([A-ZÀ-Ú][A-Za-zÀ-ú0-9.&\'’/ -]{4,110}?)(?=\\s*(?:[,;:(]|\\.\\s|\\.$|$|\\s-\\s|\\b(?:pessoa|brasileir[oa]|inscrit[oa]|portador|CPF|CNPJ|RG)\\b))';
+  const x = t.replace(/[|\s]+/g, ' ').replace(/\b(DE|DA|DO|DOS|DAS)[.,'’] (?=[A-ZÀ-Ú]{2})/g, '$1 ');
+  const FIM = '(?=\\s*(?:[,;:(]|\\.\\s|\\.$|$|\\s[-–]\\s|\\b(?:pessoa|brasileir[oa]|inscrit[oa]|portador|já|CPF|CNPJ|CNPI|RG|e sua|e seu|E SUA|E SEU|e s/m)\\b))', TRAT = '(?:(?:[Ss]r|SR|[Ss]ra|SRA|Dr|Dra)\\.? |[Ss]enhora? )?';
+  const LUGAR = '(?!(?:RUA|AV|AVENIDA|TRAVESSA|PRAÇA|RODOVIA|ESTRADA|ALAMEDA|LOTE|QUADRA|MATR[IÍ]CULA|ANTERIOR|R\\.|AV\\.)\\b)', NOME = TRAT + LUGAR + "([A-ZÀ-Ú][A-Za-zÀ-ú0-9.&'’/ -]{4,110}?)" + FIM, CAIXA = TRAT + LUGAR + "([A-ZÀ-Ú][A-ZÀ-Ú0-9.&'’/-]* [A-ZÀ-Ú0-9.&'’/ -]{2,110}?)" + FIM; // CAIXA: só maiúsculas, para quando a frase não deixa claro onde começa o nome
+  const varia = (p: string) => '(?:' + [p, p.toUpperCase(), p[0].toUpperCase() + p.slice(1)].join('|') + ')';
+  const DONO = varia('propriet[áaÁA]ri[oa]s?'), COMPRA = '(?:' + ['comprador(?:as|es|a)?', 'adquirentes?', 'donat[áaÁA]ri[oa]s?', 'adjudicat[áaÁA]ri[oa]s?', 'cession[áaÁA]ri[oa]s?'].map(varia).join('|') + ')', PL = '(?:\\s?\\([A-Za-z]{1,3}\\)){0,2}', A = ' ao?s?| à| À| AO?S?| para| PARA', AO = '(?:' + A + ')';
   const res = [
-    '\\b(?:propriet[áa]ri[oa]s?|PROPRIET[ÁA]RI[OA]S?|Propriet[áa]ri[oa]s?|(?:out?orgad[oa]s? )?comprador(?:a|es|as)?|COMPRADOR(?:A|ES|AS)?|Comprador(?:a|es|as)?|adquirentes?|ADQUIRENTES?|Adquirentes?|donat[áa]ri[oa]s?|DONAT[ÁA]RI[OA]S?|Donat[áa]ri[oa]s?|adjudicat[áa]ri[oa]s?|ADJUDICAT[ÁA]RI[OA]S?)(?:\\([ASas]+\\))?\\s?:\\s?' + NOME,
-    '\\b(?:[Vv]endeu|VENDEU|[Vv]enderam|VENDERAM|[Dd]oou|DOOU|[Dd]oaram|DOARAM|[Tt]ransmitiu|TRANSMITIU|[Tt]ransmitiram|TRANSMITIRAM)(?: [oe] im[óo]vel[^,;.]{0,60}?)?(?: ao?s?| à| À| AO?S?| para| PARA) ' + NOME,
-    '\\b(?:foi|FOI) (?:adquirid[oa]|ADQUIRID[OA]|adjudicad[oa]|ADJUDICAD[OA]|havid[oa]) (?:por|POR|ao?|à|A) ' + NOME,
+    '(?:^|[^A-Za-zÀ-ú])(?:' + DONO + '|' + COMPRA + ')' + PL + '\\s?[:;–-]\\s?' + NOME,
+    '(?:^|[^A-Za-zÀ-ú])(?:PROPRIET[ÁA]RI[OA]S?|ADQUIRENTES?|COMPRADOR(?:AS|ES|A)?)' + PL + ' ' + CAIXA,
+    '(?:^|[^A-Za-zÀ-ú])' + COMPRA + PL + ',? ' + CAIXA,
+    '\\b(?:[Vv]endeu|VENDEU|[Vv]enderam|VENDERAM|[Dd]oou|DOOU|[Dd]oaram|DOARAM|[Tt]ransmitiu|TRANSMITIU|[Tt]ransmitiram|TRANSMITIRAM)' + AO + ' ' + NOME,
+    '\\b(?:[Vv]endeu|VENDEU|[Vv]enderam|VENDERAM|[Dd]oou|DOOU|[Dd]oaram|DOARAM|[Tt]ransmitiu|TRANSMITIU|[Tt]ransmitiram|TRANSMITIRAM)\\b[^;]{0,220}?' + AO + ' ' + CAIXA,
+    '\\b(?:foi|FOI) (?:adquirid[oa]|ADQUIRID[OA]|adjudicad[oa]|ADJUDICAD[OA]|havid[oa]|vendid[oa]|VENDID[OA]|doad[oa]|DOAD[OA]|transmitid[oa]|TRANSMITID[OA])(?: por| POR|' + A + ') ' + NOME,
     '\\b(?:[Cc]onsolida|CONSOLIDA)\\S* (?:d?a )?propriedade[^.;]{0,60}? (?:em nome d[eoa]|em favor d[eoa]) ' + NOME];
-  const l = res.flatMap(r => [...x.matchAll(new RegExp(r, 'g'))].map(m => ({ at: m.index, n: m[1].trim().replace(/[ .-]+$/, '') }))).filter(m => m.n.split(' ').length > 1 && !/^(?:propried|terceir|quem|n[ãa]o |im[óo]vel|acima|ATUAL PROPRIET)/i.test(m.n) && !/(confront|divis|lindeir)[^;.]{0,80}$/i.test(x.slice(Math.max(0, m.at - 90), m.at)));
-  return l.sort((a, b) => a.at - b.at).at(-1)?.n.replace(/ (?:e|E)$/, '') ?? '';
+  const achar = (l: string[]) => l.flatMap(r => [...x.matchAll(new RegExp(r, 'g'))].map(m => ({ at: m.index, n: m[1].trim().replace(/[ .-]+$/, '') }))).filter(m => m.n.split(' ').length > 1 && !/^(?:propried|terceir|quem|n[ãa]o |im[óo]vel|acima|d[aeo]s? |ATUAL PROPRIET)/i.test(m.n) && !/(?:^|\s)(?:dever[áã]o?|deve|fica|declar\S*|apresent\S*|requer\S*|poder[áã]o?|documentos?|im[óo]vel|matr[íi]cula|qualificad[oa]s?|outorgantes?|vendedor\S*)(?=\s|$)/i.test(m.n) && !/(confront|divis|lindeir|limit)[^;.]{0,80}$/i.test(x.slice(Math.max(0, m.at - 90), m.at)));
+  const l = achar(res), n = (l.length ? l : achar(['\\b(?:de|DE) (?:propriedade|PROPRIEDADE) (?:d[eao]|D[EAO]) ' + CAIXA])).sort((a, b) => a.at - b.at).at(-1)?.n ?? ''; return n.replace(/ (?:e|E)$/, '');
 }
+/** Preenche o que falta com a leitura do texto. Se a pessoa já mexeu na identificação, o que ela deixou em branco fica em branco. */
+export function completarDados(d: Doc, texto: string) { if (d.dados.editado || !texto.trim()) return; const m = lerDados(texto); (['matricula', 'imovel', 'lote', 'quadra', 'proprietario'] as const).forEach(k => { if (!d.dados[k]?.trim() && m[k]) d.dados[k] = m[k]; }); }
 const milhar = (s: string) => (/^\d+$/.test(s) ? s.replace(/\B(?=(\d{3})+$)/g, '.') : s);
 /** Identificação que aparece no centro do imóvel: nome, lote (quadra), matrícula e proprietário. */
 export function identificar(d: Pick<Doc, 'dados' | 'arquivo'>): { nome: string; blocos: string[]; linhas: string[] } {

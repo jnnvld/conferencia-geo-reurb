@@ -1,7 +1,7 @@
 /* Cópia do documento no próprio aparelho: o arquivo, o texto, as imagens do OCR e as correções. Nada daqui é enviado.
    O histórico no servidor guarda só os dados conferidos; esta cópia devolve o original e os recortes ao reabrir. */
 import { divergente, duvidosa, type Palavra } from './duvidas';
-import { novoDoc, type Config, type Doc, type LeituraOcr } from './documento';
+import { completarDados, novoDoc, type Config, type Doc, type LeituraOcr } from './documento';
 import type { Poligono, Vertice } from '../motor/tipos';
 
 const VALE = 183 * 864e5; // mesmo prazo do histórico, contado do último uso
@@ -30,7 +30,7 @@ export interface Copia { doc: Doc; cfg: Config; versoes: string[] }
 export async function buscar(usuario: string, id: string): Promise<Copia | null> {
   try {
     await vez; const k = usuario + '|' + id, l = await usar<Leve | undefined>('readonly', s => s.get(k) as IDBRequest<Leve | undefined>), p = l && await usar<Pesada | undefined>('readonly', (_, s) => s.get(k) as IDBRequest<Pesada | undefined>); if (!l || !p) return null;
-    const doc = novoDoc({ ...l.doc, arquivos: p.arquivos, ocr: l.doc.ocr && { ...l.doc.ocr, imagens: p.imagens }, reaberto: true }); gravados.add(doc); return { doc, cfg: l.cfg, versoes: l.versoes };
+    const doc = novoDoc({ ...l.doc, arquivos: p.arquivos, ocr: l.doc.ocr && { ...l.doc.ocr, imagens: p.imagens }, reaberto: true }); gravados.add(doc); completarDados(doc, doc.texto); return { doc, cfg: l.cfg, versoes: l.versoes };
   } catch { return null; }
 }
 export const esquecer = (id: string) => vez = vez.then(async () => apagar((await todas()).filter(x => x.id === id).map(x => x.k))).catch(() => {});
@@ -50,6 +50,6 @@ export function juntarOriginal(d: Doc, o: Doc): boolean {
   pares.forEach(([v, w]) => { v.pos = w.pos; if (w.legPos) v.legPos = w.legPos; });
   // o que a pessoa já decidiu continua decidido
   if (o.ocr) { const abertas = new Map<string, number>(); d.duvidas?.forEach(q => abertas.set(q[2], (abertas.get(q[2]) ?? 0) + 1)); o.ocr.palavras.forEach((w: Palavra) => { if (!duvidosa(w) || !divergente(w) || !dentro(pares, w, o.base)) return; const n = abertas.get(w.t) ?? 0; if (n) abertas.set(w.t, n - 1); else w.ok = true; }); }
-  d.leitura.crs.evidence = o.leitura.crs.evidence; Object.assign(d, { arquivos: o.arquivos, texto: o.texto, extraido: o.extraido, lido: o.lido, base: o.base, ocr: o.ocr, duvidas: undefined }); return true;
+  d.leitura.crs.evidence = o.leitura.crs.evidence; Object.assign(d, { arquivos: o.arquivos, texto: o.texto, extraido: o.extraido, lido: o.lido, base: o.base, ocr: o.ocr, duvidas: undefined }); completarDados(d, o.texto); return true;
 }
 const dentro = (pares: [Lido, Lido][], w: Palavra, base: number) => pares.some(([, v]) => [v.pos, v.legPos].some(q => q && w.b > q[0] + base && w.a < q[1] + base));

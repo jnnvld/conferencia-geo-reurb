@@ -89,6 +89,8 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
     if (foco) { const r = tab.current?.rows[i]; r?.scrollIntoView({ block: 'center' }); r?.querySelector('input')?.focus({ preventScroll: true }); }
     if (!v?.pos || !t || original) return; const a = doc.base + v.pos[0]; t.setSelectionRange(a, doc.base + v.pos[1]); t.scrollTop = Math.max(0, a / Math.max(1, t.value.length) * t.scrollHeight - t.clientHeight / 2);
   }
+  /** Em tela estreita o desenho fica longe do botão: troca para a planta e leva até ela. */
+  const lado = useRef<HTMLElement>(null), verPlanta = () => { setVer('planta'); requestAnimationFrame(() => { lado.current?.scrollTo({ top: 0 }); lado.current?.querySelector('.cad')?.scrollIntoView({ block: innerWidth > 1000 ? 'nearest' : 'start' }); }); };
   const agir = (e: string | null, ok = '') => { setRev(e ? { t: e, ruim: true } : { t: ok }); if (!e) tocar(); return !e; };
   function marcarTabela(v: boolean) { if (!L) return; const q = cfg.quem.trim(), dv = divergencias(doc); if (v && mudou) { setRev({ t: 'O texto mudou depois da leitura. Use Ler coordenadas na etapa 1 antes de marcar a revisão.', ruim: true }); return; } if (v && dv.length) { setRev({ t: 'O OCR deixou dúvida em ' + dv.length + ' número(s) (' + [...new Set(dv.map(x => x.v.name))].slice(0, 6).join(', ') + '). Decida cada um em Dúvidas da leitura antes de marcar a revisão.', ruim: true }); return; } if (v && !q) { setRev({ t: 'Informe quem está conferindo antes de marcar a revisão.', ruim: true }); quemRef.current?.querySelector('input')?.focus(); return; } L.review.who = q; L.review.table = v; setRev(NADA); tocar(); if (v) anotarDoc('Revisou a tabela', doc, cfg, L.review.log.length ? L.review.log.length + ' correção(ões) ou decisão(ões)' : 'sem correções'); }
 
@@ -145,7 +147,8 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
           </div>
           <h3>Identificação do imóvel</h3>
           <p className="hint">Aparece no centro do desenho, na planta, no mapa, no KML e no memorial. O proprietário é lido do último registro da matrícula: confira, porque a leitura pode não reconhecer todos os atos. Deixe em branco o que não quiser mostrar.</p>
-          <div className="row ident">{([['imovel', 'Imóvel'], ['lote', 'Lote'], ['quadra', 'Quadra'], ['matricula', 'Matrícula'], ['proprietario', 'Último proprietário']] as const).map(([k, t]) => <label key={k} className={'field' + (k === 'imovel' || k === 'proprietario' ? ' grow' : '')}>{t} <Entrada valor={doc.dados[k] ?? ''} size={k === 'lote' || k === 'quadra' ? 5 : k === 'matricula' ? 9 : undefined} gravar={s => { doc.dados[k] = s; tocar(); }} /></label>)}</div>
+          <div className="row ident">{([['imovel', 'Imóvel'], ['lote', 'Lote'], ['quadra', 'Quadra'], ['matricula', 'Matrícula'], ['proprietario', 'Último proprietário']] as const).map(([k, t]) => <label key={k} className={'field' + (k === 'imovel' || k === 'proprietario' ? ' grow' : '')}>{t} <Entrada valor={doc.dados[k] ?? ''} size={k === 'lote' || k === 'quadra' ? 5 : k === 'matricula' ? 9 : undefined} gravar={s => { doc.dados[k] = s; doc.dados.editado = true; tocar(); }} /></label>)}</div>
+          {!doc.dados.proprietario?.trim() && <p className="hint need">Proprietário não encontrado {doc.texto ? 'no texto lido. Digite o nome acima' : 'neste documento guardado. Digite o nome acima ou envie de novo o arquivo na etapa 1'} para ele sair na planta, no memorial e no relatório.</p>}
           <div className="table-wrap vertices"><table>
             <thead><tr>{[['Vértice'], ['E (m)'], ['N (m)'], ['Azimute', 'doc. e calculado'], ['Distância', 'doc. e calculada'], ['Diferença', 'metros'], ['Situação'], ['Confrontante']].map(([t, s]) => <th key={t}>{t}{s && <small>{s}</small>}</th>)}<th><span className="sr">Ações</span></th></tr></thead>
             <tbody ref={tab}>{linhas}</tbody>
@@ -196,7 +199,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
             {([['endereco', 'Endereço'], ['municipio', 'Município'], ['responsavel', 'Responsável técnico'], ['art', 'ART/RRT/TRT']] as const).map(([k, t]) => <label key={k} className="field grow">{t} <Entrada valor={doc.dados[k] ?? ''} gravar={s => { doc.dados[k] = s; tocar(); }} /></label>)}
           </div>
           <div className="row">
-            <button onClick={() => setVer('planta')}>Ver planta</button>
+            <button onClick={verPlanta}>Ver planta</button>
             <Baixar primary disabled={!livre} fn={() => sai('plantapdf')}>Baixar planta em PDF</Baixar>
             <Baixar disabled={!livre} fn={() => sai('plantadxf')}>Baixar planta em DXF</Baixar>
           </div>
@@ -205,7 +208,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
         </section>
       </>}
     </div>
-    <aside className="side">
+    <aside className="side" ref={lado}>
       <Desenho papel={ver === 'planta'} itens={itens} vazio={vazio} sel={sel} escolher={i => escolher(i, true)}>
         {p && <div className="seg lado" role="group" aria-label="O que mostrar"><button aria-pressed={ver === 'desenho'} onClick={() => setVer('desenho')}>Desenho</button><button aria-pressed={ver === 'planta'} onClick={() => setVer('planta')}>Planta em folha</button></div>}
       </Desenho>

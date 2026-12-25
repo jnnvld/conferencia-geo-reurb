@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Geo } from '../motor/geo.js';
 import { baixar, erro, nomeArquivo, zip, type Entrada } from '../lib/arquivos';
-import { avaliar, poligono, sistema, travas, type Config, type Doc } from '../lib/documento';
+import { avaliar, completarDados, poligono, sistema, travas, type Config, type Doc } from '../lib/documento';
 import { CONVERSOES, converter, FORMATOS, gerar, podeGerar, type Arquivo, type Formato, type FormatoConv } from '../lib/exportar';
-import { esquecerTudo, ocupado } from '../lib/guarda';
+import { buscar, esquecerTudo, ocupado } from '../lib/guarda';
 import { garantirGrade } from '../lib/grades';
 import { anotar, anotarConv, anotarDoc, aoExcluir, aoMudarFila, enviar, expira, ligar, MESES, reabrirDoc, restaurar, type Dados } from '../lib/historico';
 import { arquivarNoServidor, excluirNoServidor, listar, type Perfil } from '../lib/nuvem';
@@ -81,7 +81,7 @@ function Documento({ c, eu, reabrir, mudou, jaAberto }: { c: Conf; jaAberto?: bo
     try {
       setM({ t: 'Gerando…' }); setDrive(''); const d = await abrirVersao(versao), rot = TODOS[f].t; let a: Arquivo;
       if (d.tipo === 'conversao') a = f === 'tudo' ? await juntar(d.conv.nome.replace(/\.[^.]+$/, ''), (Object.keys(CONVERSOES) as FormatoConv[]).filter(k => podeGerar(k, d.conv.crs)).map(k => [CONVERSOES[k].t, () => converter(k, d.conv)])) : converter(f as FormatoConv, d.conv);
-      else { const { doc, cfg } = restaurar(d), p = poligono(doc)!; await Promise.all([doc.crs.datum && doc.crs.datum !== 'LOCAL' ? garantirGrade(doc.crs.datum) : null, carregarZonas()]); const res = avaliar(doc, p, cfg); const so = f === 'tudo' && c.situacao === 'Falta revisar', falta = so || f.startsWith('rel') ? [] : travas(doc, res, true); if (falta.length) throw new Error('Falta ' + falta.join('; ') + '. Abra na conferência, ou escolha lá Gerar como está.'); a = so ? await juntar(doc.titulo, (['relpdf', 'reldocx', 'relxlsx'] as Formato[]).map(k => [FORMATOS[k].t, () => gerar(k, { doc, p, res, cfg })])) : await gerar(f as Formato, { doc, p, res, cfg }); if (meu) { ligar(doc, c.id); anotarDoc('Baixou de novo', doc, cfg, a.nome, rot); } }
+      else { const { doc, cfg } = restaurar(d), p = poligono(doc)!; if (meu) { const cp = await buscar(eu.id, c.id); if (cp) completarDados(doc, cp.doc.texto); } await Promise.all([doc.crs.datum && doc.crs.datum !== 'LOCAL' ? garantirGrade(doc.crs.datum) : null, carregarZonas()]); const res = avaliar(doc, p, cfg); const so = f === 'tudo' && c.situacao === 'Falta revisar', falta = so || f.startsWith('rel') ? [] : travas(doc, res, true); if (falta.length) throw new Error('Falta ' + falta.join('; ') + '. Abra na conferência, ou escolha lá Gerar como está.'); a = so ? await juntar(doc.titulo, (['relpdf', 'reldocx', 'relxlsx'] as Formato[]).map(k => [FORMATOS[k].t, () => gerar(k, { doc, p, res, cfg })])) : await gerar(f as Formato, { doc, p, res, cfg }); if (meu) { ligar(doc, c.id); anotarDoc('Baixou de novo', doc, cfg, a.nome, rot); } }
       baixar(a.dado, a.nome, a.mime); setM({ t: a.msg }); if (paraDrive) setDrive(a.nome); if (d.tipo === 'conversao' && meu) { ligar(d, c.id); anotarConv('Baixou de novo', d, d.conv, a.nome, rot); } if (!meu) anotar('Baixou do histórico de outro usuário', (c.perfis?.nome ?? '') + ': ' + a.nome, rot); return true;
     } catch (e) { setM({ t: erro(e), ruim: true }); return false; }
   }

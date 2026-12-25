@@ -153,6 +153,7 @@ blockquote{margin:0 0 10px;padding:9px 14px;background:var(--leve);border-radius
 .barra{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line)}
 .barra .tools{display:flex;gap:6px;margin-left:auto}
 .barra .tools button{padding:6px 13px}
+.cad{scroll-margin-top:136px}
 .map{padding:14px 16px;border-top:1px solid var(--line)}
 .leaf{height:38vh;border-radius:8px;isolation:isolate}
 :root[data-tema=escuro] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}

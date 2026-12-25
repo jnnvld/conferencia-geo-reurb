@@ -51,3 +51,8 @@ test('o original volta ao documento reaberto sem perder correções nem decisõe
   const q = abertas(d)[0]; conferi(d, 'Ana', q.v, q.q); const decidido = restaurar(resumir(d, CONFIG)).doc; expect(juntarOriginal(decidido, novo())).toBe(true); expect(abertas(decidido)).toEqual([]);
   expect(juntarOriginal(restaurar(resumir(d, CONFIG)).doc, lote(CASOS[3][1]))).toBe(false);
 });
+test('proprietário nas redações mais comuns de cartório', () => {
+  const nome = (t: string) => lerDados(t).proprietario;
+  for (const t of ['PROPRIETÁRIOS - FULANO DE TAL e sua esposa BELTRANA DE TAL, brasileiros', 'PROPRIETÁRIO FULANO DE TAL, brasileiro', 'VENDEU o imóvel objeto da presente matrícula, pelo preço de R$ 10.000,00, a FULANO DE TAL, brasileiro', 'VENDEU o imóvel situado à RUA DAS FLORES, pelo preço certo, a FULANO DE TAL, brasileiro', 'o imóvel foi vendido a FULANO DE TAL, brasileiro', 'tendo como outorgado comprador, FULANO DE TAL, brasileiro', 'ADQUIRENTES – FULANO DE TAL, brasileiro', 'COMPRADOR(A)(ES): FULANO DE TAL, brasileiro', 'imóvel de propriedade de FULANO DE TAL, brasileiro', 'vendeu ao Sr. FULANO DE TAL, brasileiro', 'PROPRIETÁRIO: SICRANO SILVA. R-1: VENDEU o imóvel a FULANO DE TAL, brasileiro. Confrontante: imóvel de propriedade de BELTRANO SILVA, brasileiro']) expect(nome(t), t).toBe('FULANO DE TAL');
+  for (const t of ['confronta com a propriedade de SICRANO DE TAL, brasileiro', 'O PROPRIETÁRIO DEVERÁ APRESENTAR O DOCUMENTO', 'Requerente: FULANO DE TAL']) expect(nome(t), t).toBeFalsy();
+});
