@@ -6,7 +6,7 @@ import { montarPlanta } from '../src/motor/planta.js';
 import { localizar, usarEnderecos } from '../src/lib/endereco';
 import type { Crs, Vertice } from '../src/motor/tipos';
 
-const C: Crs = { datum: 'SIRGAS2000', zone: 24, south: true }, base = JSON.parse(fs.readFileSync('public/enderecos.json', 'utf8'));
+const C: Crs = { datum: 'SIRGAS2000', zone: 24, south: true }, base = JSON.parse(fs.readFileSync('../dados/enderecos/enderecos.json', 'utf8'));
 const quadra = (lat: number, lon: number, m = 10) => { const c = (Geo as unknown as { toUTM(a: number, b: number, c: Crs): { e: number; n: number } }).toUTM(lat, lon, C); return [[0, 0], [m, 0], [m, m], [0, m]].map(([x, y], i) => ({ name: 'V' + i, e: c.e + x - m / 2, n: c.n + y - m / 2, conf: '' })) as Vertice[]; };
 const ponto = (local: string) => { const r = base.ruas.filter((q: number[]) => base.locais[q[1]] === local).sort((a: number[][], b: number[][]) => b[4].length - a[4].length)[0]; return { rua: r[0] as string, lat: r[4][0] / 1e5, lon: r[4][1] / 1e5 }; };
 beforeAll(() => usarEnderecos(base));

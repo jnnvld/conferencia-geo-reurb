@@ -15,7 +15,7 @@ Não lê DWG, DOC, XLS nem RTF: salve antes como DXF, DOCX ou XLSX. As curvas sa
 - Inconsistências não impedem gerar os arquivos: o usuário corrige a tabela ou escolhe Gerar como está. O relatório de inconsistências acompanha os arquivos e sai em Word, Excel e PDF.
 - Depois da primeira visita, os arquivos do site ficam guardados no navegador: ele abre mais rápido e também sem internet. O OCR e as grades são guardados no primeiro uso. Nenhum documento é guardado.
 - Os mapas (Google Maps e OpenStreetMap) ficam desligados até o usuário escolher um; a escolha fica guardada no aparelho.
-- `web/public/enderecos.json` traz ruas, localidades e CEPs de Mata de São João, do CNEFE (IBGE, Censo 2022), sem nomes de estabelecimentos nem números de casas.
+- `dados/enderecos/enderecos.json` traz ruas, localidades e CEPs de Mata de São João, do CNEFE (IBGE, Censo 2022), sem nomes de estabelecimentos nem números de casas.
 
 **Documento de apoio. Não substitui a conferência do responsável técnico nem a ART/RRT/TRT.**
 
