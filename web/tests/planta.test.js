@@ -5,6 +5,7 @@ import { Sample } from '../src/motor/amostra.js';
 import { montarPlanta, FOLHAS } from '../src/motor/planta.js';
 import { textWidth, writePDF } from '../src/motor/pdf.js';
 import { parseXml } from '../src/motor/xml.js';
+import { MARCA } from '../src/motor/marca.js';
 
 const crs = { datum: 'SIRGAS2000', zone: 24, south: true }, L = Sample.LOTE;
 const opts = (v, folha, x) => { const k = Geo.verify(v, crs, 'plano', { dist: 0.01, az: null }); return { folha, title: 'LOTE EXEMPLO', grid: 'cross', area: k.area, perimeter: k.perimeter, rows: k.rows, mode: 'plano', origin: 'identificado no documento e confirmado pelo usuário', who: 'Teste', date: '23/12/2026', dados: { imovel: 'Lote 03' }, ...x }; };
@@ -34,3 +35,12 @@ test('PDF: índice aponta para os objetos', () => {
   expect(s.startsWith('xref', at)).toBe(true); [...s.slice(at).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => expect(s.startsWith(i + 1 + ' 0 obj', Number(m[1]))).toBe(true)); expect(s).toContain('/MediaBox[0 0 1190.551 841.89]');
 });
 test('XML: CDATA, entidades e arquivo quebrado', () => { const r = parseXml('<?xml version="1.0"?><kml:kml a="x>y"><!-- c --><name><![CDATA[a<b]]> &amp; &#233;</name><v/></kml:kml>'); expect(r.name).toBe('kml'); expect(r.children[0].text).toBe('a<b & é'); expect(() => parseXml('<a><b></a>')).toThrow(); });
+test('Planta: a marca e os fundos ficam no PDF e na tela, fora do CAD; no CAD vai o nome escrito', () => {
+  const p = montarPlanta(L, crs, opts(L, 'A3')), pdf = String.fromCharCode(...writePDF(p.sheets, Cad.THEME, 'T', MARCA)), dxf = new TextDecoder().decode(Cad.writeDXF(p, crs));
+  expect(pdf).toContain('/Im1 Do'); expect(pdf).toContain('/Filter/DCTDecode'); expect(pdf).not.toContain('(CONFER\xcaNCIA GEO REURB) Tj'); expect(dxf).toContain('CONFERÊNCIA GEO REURB'); expect(dxf).not.toContain('undefined');
+  expect(dxf.split('AcDbPolyline').length - 1).toBe(p.items.filter(i => i.t === 'poly' && i.so !== 'papel').length);
+});
+test('Planta: nenhuma cruz da malha passa por baixo das medidas', () => {
+  const p = montarPlanta(L, crs, opts(L, 'A4')), T = p.items.filter(i => ['COTAS', 'AZIMUTES', 'CONFRONTANTES'].includes(i.layer)), M = p.items.filter(i => i.layer === 'MALHA' && i.t === 'line'); expect(T.length).toBe(12); expect(p.omitted).toBe(0);
+  T.forEach(t => { const a = -t.rot * Math.PI / 180, w = textWidth(t.s, t.h) / 2; M.forEach(l => { for (let k = 0; k <= 10; k++) { const x = l.x1 + (l.x2 - l.x1) * k / 10 - t.x, y = l.y1 + (l.y2 - l.y1) * k / 10 - t.y; expect(Math.abs(x * Math.cos(a) - y * Math.sin(a)) < w && Math.abs(x * Math.sin(a) + y * Math.cos(a)) < t.h / 2).toBe(false); } }); });
+});

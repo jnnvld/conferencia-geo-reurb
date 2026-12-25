@@ -1,6 +1,7 @@
 /* Desenho (camadas + malha), escrita de DXF R12, leitura de DXF e escrita de KML. */
 import { Geo } from './geo.js';
 import { parseXml } from './xml.js';
+import { textWidth } from './pdf.js';
 const LAYERS = { PERIMETRO: 7, LOTES: 2, VERTICES: 1, TEXTO_VERTICES: 1, COTAS: 4, AZIMUTES: 3, CONFRONTANTES: 30, MALHA: 8, TEXTO_MALHA: 8, TABELA: 7, CARIMBO: 7, FOLHA: 7 };
 const SCALES = [100, 200, 250, 500, 750, 1000, 1250, 1500, 2000, 2500, 5000, 7500, 10000, 15000, 20000, 25000, 50000, 100000, 250000];
 const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000];
@@ -14,7 +15,7 @@ function autoGrid(scale, size) { const ok = STEPS.filter(k => k <= scale * 0.1 &
 
 /* textos sem sobreposição: retângulos girados comparados por eixos separadores */
 function textBox(x, y, s, h, rot, ha, va) {
-  const w = s.length * h * 0.95, a = rot * Math.PI / 180, x0 = ha === 1 ? -w / 2 : ha === 2 ? -w : 0, y0 = va === 2 ? -h / 2 : va === 3 ? -h : 0, m = h * 0.15;
+  const w = textWidth(s, h) * 1.06, a = rot * Math.PI / 180, x0 = ha === 1 ? -w / 2 : ha === 2 ? -w : 0, y0 = va === 2 ? -h / 2 : va === 3 ? -h : 0, m = h * 0.3;
   return [[x0 - m, y0 - m], [x0 + w + m, y0 - m], [x0 + w + m, y0 + h + m], [x0 - m, y0 + h + m]].map(p => [x + p[0] * Math.cos(a) - p[1] * Math.sin(a), y + p[0] * Math.sin(a) + p[1] * Math.cos(a)]);
 }
 function hit(A, B) {
@@ -32,12 +33,16 @@ function clip(x1, y1, x2, y2, f) {
 
 // Primitivas: line, circle, poly, text. A prévia e o DXF usam a mesma lista.
 function buildScene(v, crs, o) {
-  const S = [], scale = o.scale || autoScale(Geo.densify(v, 0.05)), h = 0.002 * scale, step = o.gridStep || autoGrid(scale, span(Geo.densify(v, 0.05))), local = Geo.isLocal(crs), placed = [], D = Geo.densify(v, 0.05);
+  const S = [], scale = o.scale || autoScale(Geo.densify(v, 0.05)), h = 0.002 * scale, tx = h * (o.txt || 1), hm = h * (o.malha || 1), step = o.gridStep || autoGrid(scale, span(Geo.densify(v, 0.05))), local = Geo.isLocal(crs), placed = [], D = Geo.densify(v, 0.05);
   const line = (layer, x1, y1, x2, y2) => S.push({ t: 'line', layer, x1, y1, x2, y2 });
   const text = (layer, x, y, s, size, rot, ha, va) => S.push({ t: 'text', layer, x, y, s, h: size, rot: rot || 0, ha: ha || 0, va: va || 0 });
   let omitted = 0;
-  const place = (layer, s, size, options) => { // usa a primeira posição livre
-    for (const q of options) { const B = textBox(q.x, q.y, s, size, q.rot || 0, q.ha, q.va); if (!placed.some(P => hit(P, B))) { placed.push(B); text(layer, q.x, q.y, s, size, q.rot, q.ha, q.va); return; } }
+  const cruzes = [], divisas = D.map((p, i) => { const q = D[(i + 1) % D.length]; return [[p.e, p.n], [q.e, q.n]]; }), caixa = (q, s, size) => textBox(q.x, q.y, s, size, q.rot || 0, q.ha, q.va);
+  const place = (layer, s, size, options) => { // primeira posição livre e, se não houver, com texto menor; a cruz da malha que ficar embaixo do texto sai
+    for (const k of [1, 0.8]) for (const q of options(k)) {
+      const B = caixa(q, s, size * k); if (placed.some(P => hit(P, B)) || divisas.some(P => hit(P, B))) continue;
+      placed.push(B); text(layer, q.x, q.y, s, size * k, q.rot, q.ha, q.va); return;
+    }
     omitted++;
   };
   const b = bbox(D), pad = Math.max(step * 0.35, h * 6);
@@ -47,18 +52,18 @@ function buildScene(v, crs, o) {
   if (o.grid !== 'none') {
     const gx = Math.ceil(x0 / step - 1e-6) * step, gy = Math.ceil(y0 / step - 1e-6) * step, nx = Math.floor((x1 - gx) / step + 1e-6), ny = Math.floor((y1 - gy) / step + 1e-6), c = 0.003 * scale, inX = x => x > x0 + step * 1e-6 && x < x1 - step * 1e-6, inY = y => y > y0 + step * 1e-6 && y < y1 - step * 1e-6;
     S.push({ t: 'poly', layer: M, closed: true, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
-    const every = Math.max(1, Math.ceil(('E 8.614.700'.length * h) / step)); // rótulos que cabem na borda
+    const every = Math.max(1, Math.ceil(('E 8.614.700'.length * hm) / step)); // rótulos que cabem na borda
     for (let i = 0; i <= nx; i++) {
       const x = gx + i * step, s = 'E ' + Geo.fmt(x, dec);
       if (o.grid === 'lines') { if (inX(x)) line(M, x, y0, x, y1); } else { line(M, x, y0, x, y0 + c); line(M, x, y1, x, y1 - c); }
-      if (i % every === 0) { const a = x - x0 < h * 5 ? 0 : x1 - x < h * 5 ? 2 : 1; text(TM, x, y0 - h * 0.8, s, h, 0, a, 3); text(TM, x, y1 + h * 0.8, s, h, 0, a, 1); }
+      if (i % every === 0) { const a = x - x0 < hm * 5 ? 0 : x1 - x < hm * 5 ? 2 : 1; text(TM, x, y0 - h * 0.8, s, hm, 0, a, 3); text(TM, x, y1 + h * 0.8, s, hm, 0, a, 1); }
     }
     for (let j = 0; j <= ny; j++) {
       const y = gy + j * step, s = 'N ' + Geo.fmt(y, dec);
       if (o.grid === 'lines') { if (inY(y)) line(M, x0, y, x1, y); } else { line(M, x0, y, x0 + c, y); line(M, x1, y, x1 - c, y); }
-      if (j % every === 0) { const a = y - y0 < h * 5 ? 0 : y1 - y < h * 5 ? 2 : 1; text(TM, x0 - h * 0.8, y, s, h, 90, a, 1); text(TM, x1 + h * 0.8, y, s, h, 90, a, 3); }
+      if (j % every === 0) { const a = y - y0 < hm * 5 ? 0 : y1 - y < hm * 5 ? 2 : 1; text(TM, x0 - h * 0.8, y, s, hm, 90, a, 1); text(TM, x1 + h * 0.8, y, s, hm, 90, a, 3); }
     }
-    if (o.grid !== 'lines') for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const x = gx + i * step, y = gy + j * step; if (x - c < x0 || x + c > x1 || y - c < y0 || y + c > y1) continue; line(M, x - c, y, x + c, y); line(M, x, y - c, x, y + c); }
+    if (o.grid !== 'lines') for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const x = gx + i * step, y = gy + j * step; if (x - c < x0 || x + c > x1 || y - c < y0 || y + c > y1) continue; cruzes.push({ x, y, c, B: [[x - c, y - c], [x + c, y - c], [x + c, y + c], [x - c, y + c]] }); }
   }
   if (o.geoGrid && !local) { // meridianos e paralelos no datum do desenho
     const G = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(p => Geo.toGeo(p[0], p[1], crs)), mm = k => [Math.min(...G.map(p => p[k])), Math.max(...G.map(p => p[k]))], la = mm('lat'), lo = mm('lon');
@@ -78,15 +83,15 @@ function buildScene(v, crs, o) {
     S.push({ t: 'circle', layer: 'VERTICES', x: p.e, y: p.n, r: 0.0007 * scale, i });
     const a = Geo.sideAt(v, (i + n - 1) % n, 1).az, c = Geo.sideAt(v, i, 0).az, side = ccw ? 90 : -90;
     const mean = Math.atan2(Math.sin((a + side) * Math.PI / 180) + Math.sin((c + side) * Math.PI / 180), Math.cos((a + side) * Math.PI / 180) + Math.cos((c + side) * Math.PI / 180));
-    const out = pickOutside(D, p, mean, h * 1.4), opt = [];
-    [1.5, 2.6, 4].forEach(k => [0, 0.7, -0.7, 1.4, -1.4].forEach(t => { const q = out + t; opt.push({ x: p.e + Math.sin(q) * h * k, y: p.n + Math.cos(q) * h * k, ha: Math.sin(q) < -0.3 ? 2 : Math.sin(q) > 0.3 ? 0 : 1, va: 2 }); }));
-    place('TEXTO_VERTICES', p.name, h, opt);
+    const out = pickOutside(D, p, mean, tx * 1.4);
+    place('TEXTO_VERTICES', p.name, tx, z => [1.5, 2.6, 4].flatMap(k => [0, 0.7, -0.7, 1.4, -1.4].map(t => { const q = out + t, d = tx * z * k; return { x: p.e + Math.sin(q) * d, y: p.n + Math.cos(q) * d, ha: Math.sin(q) < -0.3 ? 2 : Math.sin(q) > 0.3 ? 0 : 1, va: 2 }; })));
   });
-  const along = (i, inner, gaps) => {
-    return gaps.flatMap(k => [0.5, 0.35, 0.65].map(t => { const g = Geo.sideAt(v, i, t), sd = (g.az + (ccw === inner ? -90 : 90)) * Math.PI / 180; let rot = 90 - g.az; while (rot > 90.001) rot -= 180; while (rot < -89.999) rot += 180; return { x: g.e + Math.sin(sd) * h * k, y: g.n + Math.cos(sd) * h * k, rot, ha: 1, va: 2 }; }));
+  const along = (i, inner, gaps) => z => {
+    return gaps.flatMap(k => [0.5, 0.35, 0.65, 0.25, 0.75].map(t => { const g = Geo.sideAt(v, i, t), sd = (g.az + (ccw === inner ? -90 : 90)) * Math.PI / 180; let rot = 90 - g.az; while (rot > 90.001) rot -= 180; while (rot < -89.999) rot += 180; return { x: g.e + Math.sin(sd) * tx * z * k, y: g.n + Math.cos(sd) * tx * z * k, rot, ha: 1, va: 2 }; }));
   };
-  if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', h * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), h * 0.8, along(i, true, [2.5, 3.8])); });
-  if (o.conf !== false) confRuns(v).forEach(r => place('CONFRONTANTES', r.s, h, along(r.i, false, [2.2, 3.6, 5])));
+  if (o.labels !== false) v.forEach((p, i) => { const L = legText(i), c = Geo.arcOf(v, i); place('COTAS', (c ? 'D=' : '') + Geo.fmt(L.dist, 2) + ' m', tx * 0.8, along(i, true, [1.1, 2.4])); place('AZIMUTES', c ? 'R=' + Geo.fmt(c.R, 2) + ' m' : Geo.dms(L.az), tx * 0.8, along(i, true, [2.5, 3.8])); });
+  if (o.conf !== false) confRuns(v).forEach(r => place('CONFRONTANTES', r.s, tx, along(r.i, false, [1.6, 2.8, 4.2])));
+  cruzes.forEach(q => { if (placed.some(P => hit(P, q.B)) || v.some(p => Math.hypot(p.e - q.x, p.n - q.y) < q.c)) return; line(M, q.x - q.c, q.y, q.x + q.c, q.y); line(M, q.x, q.y - q.c, q.x, q.y + q.c); }); // a malha dá lugar ao texto
   if (o.bare) return { items: S, scale, step, omitted, layers: LAYERS };
   // norte e carimbo
   const ax = x1 + h * 4, ay = y1 - h * 7, C = 'CARIMBO'; line(C, ax, ay, ax, y1 - h * 2); S.push({ t: 'poly', layer: C, closed: true, pts: [[ax, y1 - h * 2], [ax - h * 0.8, y1 - h * 4], [ax + h * 0.8, y1 - h * 4]] }); text(C, ax, y1 - h * 1.6, local ? 'N' : 'NQ', h * 1.2, 0, 1, 1);
@@ -145,6 +150,7 @@ function writeDXF(scene, crs) {
   w(0, 'SECTION'); w(2, 'ENTITIES');
   const ent = (type, i, sub) => { w(0, type); w(5, H()); w(330, MS); w(100, 'AcDbEntity'); w(8, i.layer); if (i.color) w(420, parseInt(i.color, 16)); w(100, sub); };
   scene.items.forEach(i => {
+    if (i.so === 'papel') return; // fundos coloridos e logomarca só existem no PDF e na tela
     if (i.t === 'line') { ent('LINE', i, 'AcDbLine'); P(0, i.x1, i.y1); P(1, i.x2, i.y2); }
     else if (i.t === 'circle') { ent('CIRCLE', i, 'AcDbCircle'); P(0, i.x, i.y); w(40, f(i.r)); }
     else if (i.t === 'point') { ent('POINT', i, 'AcDbPoint'); P(0, i.x, i.y); }
@@ -380,5 +386,5 @@ function shapesToScene(S) {
 }
 
 // Cores para tela e PDF
-const THEME = { PERIMETRO: '#1f5a36', VERTICES: '#a13a1c', TEXTO_VERTICES: '#a13a1c', COTAS: '#205f73', AZIMUTES: '#5d4a86', CONFRONTANTES: '#85540f', MALHA: '#a3957a', TEXTO_MALHA: '#6f644e', TABELA: '#4b4a3b', CARIMBO: '#2b3a2e', FOLHA: '#2b3a2e' };
+const THEME = { PERIMETRO: '#0f6b4c', VERTICES: '#b03a16', TEXTO_VERTICES: '#b03a16', COTAS: '#123c4e', AZIMUTES: '#5b4a8a', CONFRONTANTES: '#85540f', MALHA: '#9db0ac', TEXTO_MALHA: '#55696a', TABELA: '#24363c', CARIMBO: '#1d2f36', FOLHA: '#123c4e' };
 export const Cad = { curvas: (v, fechada) => Geo.flatten(v.map(p => [p[0], p[1]]), v.map(p => p[2]), fechada, 0.002), THEME, checkDXF, joinLines, readKML, furosDe, projetar, kmlToScene, shapesToScene, bbox, LAYERS, aci, autoScale, autoGrid, buildScene, writeDXF, readDXF, kmlFromVertices, kmlFromShapes };

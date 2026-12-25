@@ -5,6 +5,7 @@ import { Conf } from '../motor/conferencia.js';
 import { memorialDocx } from './memorial';
 import { formasDe, geojson, landxml, shapefile, tabela } from './saidas';
 import { writePDF } from '../motor/pdf.js';
+import { MARCA } from '../motor/marca.js';
 import type { Avaliacao } from '../motor/tipos';
 import { erro, semAcento, zip, type Entrada } from './arquivos';
 import { avaliar, cena, planta, sistema, temKml, type Config, type Doc } from './documento';
@@ -46,7 +47,7 @@ export async function montarLote(sits: Situacao[], cfg: Config, o: { original: b
         const titulo = d.dados.imovel + (d.dados.matricula ? ' - Matrícula ' + d.dados.matricula : '') + (suf ? ' - Perímetro ' + (i + 1) : ''), dd = { ...d, titulo };
         const dxf = Cad.writeDXF(cena(dd, p, res[i], livre), crs); Cad.checkDXF(dxf, p.vertices); files.push({ name: cam + '.dxf', data: dxf });
         if (temKml(crs)) files.push({ name: cam + '.kml', data: Cad.kmlFromVertices(p.vertices, crs, { title: titulo, area: c.area, perimeter: c.perimeter, origin: Conf.crsOrigin(l, crs) }) });
-        if (o.planta) try { files.push({ name: cam + '_planta.pdf', data: writePDF(planta(dd, p, res[i], livre).sheets, Cad.THEME, titulo) }); } catch (e) { obs.push('planta não gerada: ' + erro(e)); }
+        if (o.planta) try { files.push({ name: cam + '_planta.pdf', data: writePDF(planta(dd, p, res[i], livre).sheets, Cad.THEME, titulo, MARCA) }); } catch (e) { obs.push('planta não gerada: ' + erro(e)); }
       });
       const rel = montarRelatorio(d, l.polygons.map((p, i) => ({ p, res: res[i] }))), bin = async (e: Entrada[]) => new Uint8Array(await zip(e).arrayBuffer());
       files.push({ name: nome + '/' + nome + '_relatorio.pdf', data: relatorioPdf(rel) }, { name: nome + '/' + nome + '_relatorio.docx', data: await bin(relatorioDocx(rel)) }, { name: nome + '/' + nome + '_relatorio.xlsx', data: await bin(relatorioXlsx(rel)) });

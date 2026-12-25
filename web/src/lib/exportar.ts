@@ -3,6 +3,7 @@ import { Geo } from '../motor/geo.js';
 import { Cad } from '../motor/cad.js';
 import { Conf } from '../motor/conferencia.js';
 import { writePDF } from '../motor/pdf.js';
+import { MARCA } from '../motor/marca.js';
 import type { Avaliacao, Cena, Crs, FormaCad, Poligono } from '../motor/tipos';
 import { erro, nomeArquivo, zip, type Entrada } from './arquivos';
 import { cena, numero, planta, sistema, temKml, type Config, type Doc } from './documento';
@@ -42,7 +43,7 @@ export async function gerar(f: Formato, { doc, p, res, cfg, cn }: Caso): Promise
     case 'vertices': return a(tabela(formas(), crs, [p.vertices.map(v => v.conf)]), '_vertices.csv', 'text/csv');
     case 'memorial': return a(zipMemorial(doc, [{ p, res }]), '_memorial.docx', M.docx, 'gerado. Confira o texto antes de assinar.');
     case 'kmz': return a(kmzConferencia([{ doc, titulo: t, polys: [{ p, res }] }], { passo: numero(cfg.gridStep) || null }), '_google_earth.kmz', M.kmz);
-    case 'plantapdf': { const f = planta(doc, p, res, cfg); return a(writePDF(f.sheets, Cad.THEME, doc.titulo), '_planta_' + cfg.folha + '.pdf', 'application/pdf', 'gerado: escala 1:' + F(f.scale, 0) + ', ' + f.sheets.length + ' folha(s). Imprima em tamanho real (100%).' + (f.omitted ? ' ' + f.omitted + ' rótulo(s) não couberam no desenho e constam só no quadro.' : '')); }
+    case 'plantapdf': { const f = planta(doc, p, res, cfg); return a(writePDF(f.sheets, Cad.THEME, doc.titulo, MARCA), '_planta_' + cfg.folha + '.pdf', 'application/pdf', 'gerado: escala 1:' + F(f.scale, 0) + ', ' + f.sheets.length + ' folha(s). Imprima em tamanho real (100%).' + (f.omitted ? ' ' + f.omitted + ' rótulo(s) não couberam no desenho e constam só no quadro.' : '')); }
     case 'plantadxf': { const f = planta(doc, p, res, cfg), b = Cad.writeDXF(f, crs); Cad.checkDXF(b, p.vertices); return a(b, '_planta_' + cfg.folha + '.dxf', M.dxf, 'gerado: plotar em 1:' + F(f.scale, 0) + '.'); }
   }
 }
