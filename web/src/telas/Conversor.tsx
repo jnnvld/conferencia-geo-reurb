@@ -13,7 +13,7 @@ import { anotarConv } from '../lib/historico';
 import { formasDe } from '../lib/saidas';
 import { ehAnexo, ehVetor, lerVetor, type Vetor } from '../lib/vetores';
 import { Desenho, formas, naAreia, type Forma } from './Desenho';
-import { Mapa, type DadosMapa } from './Mapa';
+import { Mapa, type DadosMapa, type QualMapa } from './Mapa';
 import { Baixar, Entrada, Marca, Sistema, Soltar, Status, VETORES, type Msg } from './pecas';
 
 const F = Geo.fmt, NADA: Msg = { t: '' }, SEM: Crs = { datum: '', zone: 0, south: true }, AUX = ['TABELA', 'CARIMBO', 'MALHA', 'TEXTO_MALHA', 'COTAS', 'AZIMUTES', 'FOLHA'];
@@ -45,7 +45,7 @@ async function daTabela(files: File[], aviso: (t: string) => void): Promise<Veto
   return { tipo: 'tabela', formas: r.polygons.flatMap((p, k) => formasDe([p], p.nome ?? (r.polygons.length > 1 ? 'Perímetro ' + (k + 1) : ''))), crs: r.noCoords ? { ...SEM, datum: 'LOCAL' } : r.geographic ? sis : c, geo: false, anotado: false, avisos };
 }
 
-export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMapa: () => void; visivel: boolean }) {
+export function Conversor({ mapa, ligarMapa, visivel }: { mapa: QualMapa; ligarMapa: (m: QualMapa) => void; visivel: boolean }) {
   const [arq, setArq] = useState<Arq | null>(null), [ent, setEnt] = useState<Crs>(SEM), [outro, setOutro] = useState(false), [saiu, setSaiu] = useState<Crs>(SEM), [off, setOff] = useState<Set<string>>(new Set()), [ok, setOk] = useState(false), [st, setSt] = useState<Msg>(NADA), [out, setOut] = useState<Msg>(NADA);
   const [dev, setDev] = useState('0,01'), [tol, setTol] = useState('0,01'), [unir, setUnir] = useState(false), [encher, setEncher] = useState(true), [grade, setGrade] = useState(0);
   const sai = arq?.geo || outro ? saiu : ent;
@@ -108,5 +108,5 @@ export function Conversor({ mapa, ligarMapa, visivel }: { mapa: boolean; ligarMa
         <Status aviso m={out} /><p className="hint">SIRGAS 2000 e WGS 84 são tratados como equivalentes para visualização. As curvas saem como arco no DXF, no LandXML e no CSV, e em segmentos nos outros formatos.</p>
       </section>
     </>}
-  </div><aside className="side"><Desenho itens={des} vazio={A?.problema || 'O conteúdo do arquivo aparece aqui.'} /><Mapa dados={A?.mapa ?? null} ligado={mapa} ligar={ligarMapa} visivel={visivel} /></aside></div>;
+  </div><aside className="side"><Desenho itens={des} vazio={A?.problema || 'O conteúdo do arquivo aparece aqui.'} /><Mapa dados={A?.mapa ?? null} qual={mapa} ligar={ligarMapa} visivel={visivel} /></aside></div>;
 }

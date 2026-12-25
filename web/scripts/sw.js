@@ -19,5 +19,5 @@ self.addEventListener('fetch', e => {
   const p = r.url.slice(RAIZ.length).split(/[?#]/)[0];
   if (r.mode === 'navigate' && (p === '' || p === 'index.html')) e.respondWith(pagina(r));
   else if (p.startsWith('assets/')) e.respondWith(guardado(r, SITE));
-  else if (/^(bib\/|grades\/|zonas\.json$)/.test(p)) e.respondWith(guardado(r, APOIO));
+  else if (/^(bib\/|grades\/|(zonas|enderecos)\.json$)/.test(p)) e.respondWith(guardado(r, APOIO));
 });

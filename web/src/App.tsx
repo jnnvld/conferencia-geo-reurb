@@ -8,6 +8,7 @@ import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
 import { VERSAO_TERMOS } from './lib/termos';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
 import { Entrar } from './telas/Entrar';
+import { guardarMapa, mapaGuardado, type QualMapa } from './telas/Mapa';
 import { MarcaTopo } from './telas/Marca';
 import { Historico } from './telas/Historico';
 import { Usuarios } from './telas/Usuarios';
@@ -36,7 +37,7 @@ export function App() {
 function Site({ eu }: { eu: Perfil }) {
   // Os documentos são objetos mutáveis (o motor preenche as coordenadas calculadas); "tocar" redesenha a tela.
   const [versao, setVersao] = useState(0), tocar = useCallback(() => setVersao(v => v + 1), []);
-  const [aba, setAba] = useState<Aba>('conferir'), [cfg, setCfg] = useState<Config>(() => ({ ...CONFIG, quem: eu.nome })), [mapa, setMapa] = useState(false);
+  const [aba, setAba] = useState<Aba>('conferir'), [cfg, setCfg] = useState<Config>(() => ({ ...CONFIG, quem: eu.nome })), [mapa, setMapaBase] = useState<QualMapa>(mapaGuardado), setMapa = (m: QualMapa) => { setMapaBase(m); guardarMapa(m); };
   const [avulso, setAvulso] = useState<Doc>(novoDoc), [aberto, setAberto] = useState<ItemLote | null>(null), [ocrLote, setOcrLote] = useState(false), [aviso, setAviso] = useState('');
   const itens = useRef<ItemLote[]>([]), rodando = useRef(false), ocr = useRef(false); ocr.current = ocrLote;
 
@@ -86,14 +87,14 @@ function Site({ eu }: { eu: Perfil }) {
         <button className="sair" onClick={encerrar} aria-label="Sair" title="Sair"><Icone d="sair" /></button></div>
     </header>
     <main id="tela-conferir" role="tabpanel" aria-labelledby="aba-conferir" hidden={aba !== 'conferir'}>
-      <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} versao={versao} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={() => setMapa(true)} visivel={aba === 'conferir'}
+      <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} versao={versao} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={setMapa} visivel={aba === 'conferir'}
         novo={d => { setAberto(null); setAvulso(d); }} item={aberto ? { nome: aberto.file.name, voltar: () => { setAberto(null); setAba('lote'); } } : null} /></Protecao>
     </main>
     <main id="tela-lote" role="tabpanel" aria-labelledby="aba-lote" hidden={aba !== 'lote'} className="batch">
       {aba === 'lote' && <Protecao><Lote itens={itens.current} cfg={cfg} setCfg={setCfg} tocar={tocar} adicionar={adicionar} retirar={retirar} ocupado={rodando.current} aviso={aviso} ocr={ocrLote} setOcr={setOcrLote} abrir={it => { setAberto(it); setAba('conferir'); }} /></Protecao>}
     </main>
     <main id="tela-kml" role="tabpanel" aria-labelledby="aba-kml" hidden={aba !== 'kml'}>
-      <Protecao><Conversor mapa={mapa} ligarMapa={() => setMapa(true)} visivel={aba === 'kml'} /></Protecao>
+      <Protecao><Conversor mapa={mapa} ligarMapa={setMapa} visivel={aba === 'kml'} /></Protecao>
     </main>
     <main id="tela-historico" role="tabpanel" aria-labelledby="aba-historico" hidden={aba !== 'historico'} className="batch">
       {aba === 'historico' && <Protecao><Historico eu={eu} reabrir={reabrir} /></Protecao>}

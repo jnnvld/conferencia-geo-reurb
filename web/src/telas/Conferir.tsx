@@ -19,7 +19,9 @@ import { anotar, anotarDoc } from '../lib/historico';
 import { ehVetor } from '../lib/vetores';
 import { lerArquivos, verPdf } from '../lib/leitor';
 import { Desenho, formas, type Forma } from './Desenho';
-import { Mapa, type DadosMapa } from './Mapa';
+import { Local } from './Local';
+import { carregarEnderecos, CIDADE, localizar } from '../lib/endereco';
+import { Mapa, type DadosMapa, type QualMapa } from './Mapa';
 import { Baixar, DOCS, Entrada, Icone, Marca, OpcoesMalha, Sistema, Soltar, Status, type Msg } from './pecas';
 
 const F = Geo.fmt, NADA: Msg = { t: '' };
@@ -27,7 +29,7 @@ const F = Geo.fmt, NADA: Msg = { t: '' };
 const temOriginal = (f: File) => /\.(pdf|png|jpe?g|webp|bmp)$/i.test(f.name) || f.type === 'application/pdf' || (f.type.startsWith('image/') && !ehVetor(f)); // o navegador chama DXF de imagem
 const numeroOuVazio = (s: string) => !s || numero(s) != null;
 let seq = 0; const ids = new WeakMap<object, number>(), idDe = (v: object) => { let i = ids.get(v); if (!i) ids.set(v, i = ++seq); return i; };
-interface Props { doc: Doc; /** Muda a cada "tocar". */ versao: number; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: boolean; ligarMapa: () => void; visivel: boolean }
+interface Props { doc: Doc; /** Muda a cada "tocar". */ versao: number; tocar: () => void; cfg: Config; setCfg: (c: Config) => void; novo: (d: Doc) => void; item: { nome: string; voltar: () => void } | null; mapa: QualMapa; ligarMapa: (m: QualMapa) => void; visivel: boolean }
 
 export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, ligarMapa, visivel }: Props) {
   const [st, setSt] = useState<Msg>(() => doc.ocr ? { t: 'Lido por OCR. Compare os números com o original.' } : NADA), [prog, setProg] = useState<number | null>(null), [pag, setPag] = useState(''), [ocr, setOcr] = useState(false);
@@ -37,7 +39,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
 
   const antes = useRef<{ chave: string; itens: Forma[] | null }>({ chave: '', itens: null });
   // Recalcula quando o documento, os dados ou a configuração mudam; digitar no texto não muda a tabela já lida.
-  const { res, cn, falha, falhaPlanta, itens, zn, mp } = useMemo(() => {
+  const { res, cn, falha, falhaPlanta, itens, zn, mp, onde } = useMemo(() => {
   let res: Avaliacao | null = null, cn: Cena | null = null, falha = '', folhas: Folha[] | null = null, falhaPlanta = '';
   if (p) {
     res = avaliar(doc, p, cfg);
@@ -48,14 +50,14 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   const zn = p && res?.check ? enquadrar(p.vertices, sistema(doc)) : null;
   let mp: DadosMapa | null = null;
   if (p && res?.check && !Geo.isLocal(sistema(doc))) try { const w = p.vertices.map(v => ({ nome: v.name, ...Geo.toWGS84(v.e, v.n, doc.crs) })); mp = { linhas: [{ pts: Geo.densify(p.vertices).map(v => { const q = Geo.toWGS84(v.e, v.n, doc.crs); return [q.lat, q.lon]; }), fechada: true }], pontos: w, zonas: zn?.zonas }; } catch { mp = null; }
-  return { res, cn, falha, falhaPlanta, itens, zn, mp };
+  return { res, cn, falha, falhaPlanta, itens, zn, mp, onde: mp && p ? localizar(p.vertices, doc.crs) : null };
   }, [doc, versao, cfg, ver, p]); // eslint-disable-line
   const sis = sistema(doc), impede = !res?.check ? res?.findings.find(f => f.sev === 'Grave')?.what : '';
   const vazio = !p ? 'O desenho aparece aqui depois da leitura.' : (ver === 'planta' ? falhaPlanta : falha) || impede || 'Nada para mostrar.';
 
   useEffect(() => { if (!Geo.isLocal(doc.crs)) garantirGrade(doc.crs.datum).then(ok => { if (ok) { trocarSistema(doc, {}); tocar(); } }); }, [doc, doc.crs.datum]); // eslint-disable-line
 
-  const temP = !!p; useEffect(() => { if (temP) carregarZonas().then(ok => { if (ok) tocar(); }); }, [temP]); // eslint-disable-line
+  const temP = !!p; useEffect(() => { if (temP) { carregarZonas().then(ok => { if (ok) tocar(); }); carregarEnderecos().then(ok => { if (ok) tocar(); }); } }, [temP]); // eslint-disable-line
 
   const parar = useRef<AbortController | null>(null), lendo = prog != null, mudou = mudouTexto(doc);
   /** Pergunta antes de jogar fora correções digitadas na tabela. */
@@ -181,7 +183,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
           <div className="row">
             <label className="field">Folha <select value={cfg.folha} onChange={e => { set({ folha: e.target.value }); setVer('planta'); }}>{Object.keys(FOLHAS).map(f => <option key={f}>{f}</option>)}</select></label>
             <label className="field">Escala 1: <Entrada valor={cfg.plantaEscala} placeholder="auto" size={7} inputMode="numeric" gravar={plantaEscala => { if (!numeroOuVazio(plantaEscala)) return false; set({ plantaEscala }); setVer('planta'); }} /></label>
-            {([['imovel', 'Imóvel'], ['matricula', 'Matrícula'], ['municipio', 'Município'], ['responsavel', 'Responsável técnico'], ['art', 'ART/RRT/TRT']] as const).map(([k, t]) => <label key={k} className="field grow">{t} <Entrada valor={doc.dados[k]} gravar={s => { doc.dados[k] = s; tocar(); }} /></label>)}
+            {([['imovel', 'Imóvel'], ['endereco', 'Endereço'], ['matricula', 'Matrícula'], ['municipio', 'Município'], ['responsavel', 'Responsável técnico'], ['art', 'ART/RRT/TRT']] as const).map(([k, t]) => <label key={k} className="field grow">{t} <Entrada valor={doc.dados[k] ?? ''} gravar={s => { doc.dados[k] = s; tocar(); }} /></label>)}
           </div>
           <div className="row">
             <button onClick={() => setVer('planta')}>Ver planta</button>
@@ -197,7 +199,8 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
       <Desenho papel={ver === 'planta'} itens={itens} vazio={vazio} sel={sel} escolher={i => escolher(i, true)}>
         {p && <div className="seg lado" role="group" aria-label="O que mostrar"><button aria-pressed={ver === 'desenho'} onClick={() => setVer('desenho')}>Desenho</button><button aria-pressed={ver === 'planta'} onClick={() => setVer('planta')}>Planta em folha</button></div>}
       </Desenho>
-      <Mapa dados={mp} ligado={mapa} ligar={ligarMapa} visivel={visivel} escolher={i => escolher(i, true)} />
+      <Local e={onde} usado={doc.dados.endereco ?? ''} usar={t => { doc.dados.endereco = t; if (!doc.dados.municipio.trim()) doc.dados.municipio = CIDADE; tocar(); }} />
+      <Mapa dados={mp} qual={mapa} ligar={ligarMapa} visivel={visivel} escolher={i => escolher(i, true)} />
     </aside></div>
   </>;
 }

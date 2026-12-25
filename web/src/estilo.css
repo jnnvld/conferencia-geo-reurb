@@ -313,3 +313,10 @@ details[open]::details-content{height:auto;opacity:1}
 .steps a{height:50px;padding:0 0 6px;justify-content:center}.steps li.atual a{justify-content:flex-start}.steps li:not(.atual) .passo{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .steps li::after{inset-inline:0}.de{display:inline}.agora{display:none}.passo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.steps+.work{--h:60px}
 }
+/* onde fica: endereço abaixo do desenho */
+.onde{padding:12px 16px;border-top:1px solid var(--line)}.onde h3{margin:0}.onde h3 small{font-size:12.5px;font-weight:400;color:var(--soft)}
+.ender{margin:4px 0;font-size:16px;font-weight:600;text-align:left}.onde .hint{margin:0 0 8px;font-size:12.5px}.onde .row{margin:0}
+iframe.leaf{display:block;width:100%;border:0}.map .barra{padding:0;margin-bottom:8px;border:0}
+.map .seg{margin:0}.map .seg:not(:has([aria-pressed=true]))::before{opacity:0}
+.onde a:not(.botao){color:var(--agua)}
+@media(min-width:1001px){.side{overflow-y:auto;scrollbar-width:thin}.side>*{flex-shrink:0}.side .cad.cheio{flex:1 0 300px;min-height:300px}.side .leaf{height:34vh}}
