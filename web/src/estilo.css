@@ -278,7 +278,7 @@ details[open]::details-content{height:auto;opacity:1}
 .lado-conta{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;padding:32px}
 .entrada h1{width:100%;max-width:390px}.entrada h1 svg.logo{width:100%;height:auto}
 .cartao{width:100%;max-width:410px;background:var(--campo);border:1px solid var(--line);border-radius:14px;padding:26px 28px;box-shadow:0 12px 32px -22px rgba(10,40,30,.5)}
-.entrada p{text-align:left;hyphens:manual}.cartao .chamada{font-size:18px;font-weight:600;line-height:1.35;margin:0 0 18px;text-wrap:balance}
+.entrada p{text-align:left;hyphens:manual}.entrada .chamada{text-align:center;font-size:16px;font-weight:600;line-height:1.35;margin:0 0 20px;text-wrap:balance;color:var(--soft)}.chamada strong{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-bottom:3px;color:var(--marca)}
 .cartao form{display:grid;gap:14px}.cartao form h2,.cartao form p{margin:0}.cartao .status:empty{display:none}
 .cartao form h2{font-size:15px;color:var(--soft)}.cartao form h2.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .com-icone{position:relative;display:block}.com-icone>.ico{position:absolute;left:13px;top:50%;translate:0 -50%;color:var(--soft);pointer-events:none}
@@ -291,3 +291,10 @@ details[open]::details-content{height:auto;opacity:1}
 .top h1 svg{width:27px;height:34px}
 @media(max-width:900px){.entrada{padding:0;background:linear-gradient(180deg,var(--bg),var(--moldura))}.fundo-entrada{display:block}.lado-mapa{display:none}.quadro{display:block;background:none;box-shadow:none;border-radius:0;min-height:0;max-width:470px;overflow:visible}.lado-conta{padding:44px 20px 32px;gap:28px}.cartao{padding:24px 22px;max-width:none}.entrada h1{max-width:330px;margin:0 auto}}
 @media(prefers-reduced-motion:reduce){.alvo,.alvo-dados{animation:none}}
+
+/* Termos */
+.cartao.largo{max-width:520px}.aceite ul{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:14px}.aceite li{display:flex;gap:9px;text-align:left!important}.aceite li .ico{color:var(--accent);margin-top:2px}
+.cartao form.aceite h2{font-size:20px;color:var(--marca)}
+.termos-texto{overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 16px 12px;background:var(--leve);font-size:14px;overscroll-behavior:contain}.termos-texto h3{font-size:15px;margin:14px 0 4px}.termos-texto p{text-align:left;hyphens:manual;margin:0 0 8px!important}
+.aceite .termos-texto{height:200px}.marca{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;cursor:pointer}.marca input{margin-top:1px;width:19px;height:19px}
+.termos-janela{text-align:left;width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 48px);border:1px solid var(--line);border-radius:14px;padding:22px;background:var(--campo);color:var(--ink)}.termos-janela[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px}.termos-janela h2{margin:0;text-align:left}.termos-janela::backdrop{background:rgba(5,20,14,.55)}

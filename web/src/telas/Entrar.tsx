@@ -4,15 +4,17 @@ import { erro } from '../lib/arquivos';
 import { anotar } from '../lib/historico';
 import { contas, entrar, sair, trocarSenha, type Perfil } from '../lib/nuvem';
 import { FundoEntrada, Logo, MapaEntrada } from './Marca';
+import { Aceite, LerTermos, Suporte } from './Termos';
 import { Icone, Senha, Status, type Msg } from './pecas';
 
 const REGRA = 'Use pelo menos 10 caracteres.';
-export function Entrar({ trocar, motivo }: { trocar: Perfil | null; motivo: string }) {
+export function Entrar({ eu, motivo }: { eu: Perfil | null; motivo: string }) {
   const [ativar, setAtivar] = useState(location.hash === '#ativar'); useEffect(() => { const f = () => setAtivar(location.hash === '#ativar'); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className="cartao"><p className="chamada">Conferência técnica de certidões e memoriais descritivos</p>
-    {trocar ? <Trocar eu={trocar} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
-    <details className="aviso"><summary><Icone d="escudo" /><span><strong>O PDF e o texto da certidão não saem do seu aparelho.</strong> Os dados conferidos ficam no seu histórico. <u>Saiba mais</u></span></summary><p>Ficam registrados na sua conta: documentos lidos, medidas, correções e arquivos gerados. O administrador vê os registros de todos. CPF é mascarado.</p></details>
-    </div><p className="formatos">Gera DXF, KMZ, KML, LandXML, PDF, Word e Excel</p></div></div></main>;
+  const aceitar = !!eu && !eu.trocar_senha;
+  return <main className="entrada"><FundoEntrada /><div className="quadro"><div className="lado-mapa"><MapaEntrada /></div><div className="lado-conta"><h1><Logo /></h1><div className={'cartao' + (aceitar ? ' largo' : '')}>{!aceitar && <p className="chamada"><strong>Conferência técnica</strong> de certidões e memoriais descritivos</p>}
+    {aceitar ? <Aceite eu={eu} /> : eu ? <Trocar eu={eu} /> : ativar ? <Ativar /> : <Login motivo={motivo} />}
+    {!aceitar && <details className="aviso"><summary><Icone d="escudo" /><span><strong>O PDF e o texto da certidão não saem do seu aparelho.</strong> Os dados conferidos ficam no seu histórico. <u>Saiba mais</u></span></summary><p>Ficam registrados na sua conta: documentos lidos, medidas, correções e arquivos gerados. O administrador vê os registros de todos. CPF é mascarado.</p></details>}
+    </div><div className="formatos">Gera DXF, KMZ, KML, LandXML, PDF, Word e Excel{!aceitar && <><br /><LerTermos /></>}</div></div></div></main>;
 }
 function Formulario({ titulo, botao, enviar, inicial = '', children }: { titulo: string; botao: string; enviar: () => Promise<void>; inicial?: string; children: ReactNode }) {
   const [m, setM] = useState<Msg>({ t: inicial, ruim: !!inicial }), [vai, setVai] = useState(false); useEffect(() => { if (inicial) setM({ t: inicial, ruim: true }); }, [inicial]);
@@ -23,7 +25,7 @@ function Login({ motivo }: { motivo: string }) {
   const [email, setEmail] = useState(''), [senha, setSenha] = useState('');
   return <><Formulario titulo="Entrar" botao="Entrar" inicial={motivo} enviar={async () => { const p = await entrar(email, senha); if (!p.trocar_senha) anotar('Entrou'); }}>
     <label className="field">E-mail<span className="com-icone"><Icone d="carta" /><input type="email" aria-label="E-mail" required value={email} placeholder="seu@email.com.br" autoComplete="username" autoCapitalize="none" onChange={e => setEmail(e.target.value)} /></span></label><Senha rotulo="Senha" v={senha} set={setSenha} />
-    </Formulario><p className="ajuda">Precisa de acesso ou esqueceu a senha?<br /><strong>Fale com o administrador.</strong></p></>;
+    </Formulario><p className="ajuda">Precisa de acesso ou esqueceu a senha?<br /><Suporte /></p></>;
 }
 function Trocar({ eu }: { eu: Perfil }) {
   const [a, setA] = useState(''), [n, setN] = useState(''), [r, setR] = useState('');

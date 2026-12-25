@@ -5,6 +5,7 @@ import { lerArquivos } from './lib/leitor';
 import { ehAnexo } from './lib/vetores';
 import type { ItemLote } from './lib/lote';
 import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
+import { VERSAO_TERMOS } from './lib/termos';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
 import { Entrar } from './telas/Entrar';
 import { Pino } from './telas/Marca';
@@ -22,12 +23,13 @@ const ABAS: [Aba, string][] = [['conferir', 'Conferir documento'], ['lote', 'Vá
 let proximo = 1;
 usarTema(temaInicial()); // antes de desenhar, para não piscar
 
+const liberado = (p: Perfil | null) => !!p && !p.trocar_senha && p.termos === VERSAO_TERMOS;
 /** Entrada do site. Se a sessão cai no meio do trabalho, a tela só fica escondida e volta como estava quando a mesma pessoa entra. */
 export function App() {
-  const [eu, setEu] = useState(perfil), [motivo, setMotivo] = useState(''), dono = useRef(eu); if (eu && !eu.trocar_senha) dono.current = eu;
+  const [eu, setEu] = useState(perfil), [motivo, setMotivo] = useState(''), dono = useRef(eu); if (liberado(eu)) dono.current = eu;
   useEffect(() => { const f = aoMudar((p, m) => { if (!p && !m) dono.current = null; setEu(p); setMotivo(m); if (p) void enviar(); }); void revalidar(); void enviar(); const t = setInterval(() => void revalidar(), 300000); return () => { f(); clearInterval(t); }; }, []);
-  const livre = !!eu && !eu.trocar_senha;
-  return <>{!livre && <Entrar trocar={eu} motivo={motivo} />}{dono.current && <div hidden={!livre}><Site key={dono.current.id} eu={dono.current} /></div>}</>;
+  const livre = liberado(eu);
+  return <>{!livre && <Entrar eu={eu} motivo={motivo} />}{dono.current && <div hidden={!livre}><Site key={dono.current.id} eu={dono.current} /></div>}</>;
 }
 
 function Site({ eu }: { eu: Perfil }) {
