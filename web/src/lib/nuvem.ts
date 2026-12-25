@@ -1,5 +1,5 @@
 /* Conta e servidor: sessão, chamadas ao banco e à função de contas. A chave abaixo é pública por natureza; o acesso é decidido pelas regras do banco. */
-import { ACEITE, VERSAO_TERMOS } from './termos';
+import { ACEITE, aceiteVale, maiorAceite, VERSAO_TERMOS } from './termos';
 const URL_ = 'https://rjownxukezyvfclfxdzs.supabase.co', CHAVE = 'sb_publishable_XML-JKlZP5pXfx_lrFOxXA_MHRj-8lo', GUARDA = 'geo-reurb-sessao';
 export interface Perfil { id: string; nome: string; email: string; papel: 'admin' | 'usuario'; ativo: boolean; trocar_senha: boolean; criado_em?: string; termos?: string; telefone?: string; endereco?: string; matricula?: string; foto?: string; logo?: string }
 interface Sessao { acesso: string; renova: string; vence: number; perfil: Perfil }
@@ -29,8 +29,8 @@ async function recusa(r: Response): Promise<never> {
 async function buscarPerfil(id: string, jwt: string): Promise<Perfil> {
   const r = await pedir('/rest/v1/perfis?select=id,nome,email,papel,ativo,trocar_senha,telefone,endereco,matricula,foto,logo&id=eq.' + id, { jwt }); if (!r.ok) return recusa(r); const p = (await r.json() as Perfil[])[0];
   if (!p?.ativo) throw new ErroServidor('Esta conta está bloqueada ou não existe mais. Fale com o suporte.', 403);
-  if (p.trocar_senha) return p; if (sessao?.perfil.id === id && sessao.perfil.termos === VERSAO_TERMOS) return { ...p, termos: VERSAO_TERMOS };
-  const a = await pedir('/rest/v1/eventos?select=detalhe&usuario=eq.' + id + '&acao=eq.' + encodeURIComponent(ACEITE) + '&detalhe=eq.' + encodeURIComponent('versão ' + VERSAO_TERMOS) + '&limit=1', { jwt }); if (!a.ok) return recusa(a); return (await a.json() as unknown[]).length ? { ...p, termos: VERSAO_TERMOS } : p;
+  if (p.trocar_senha) return p; if (sessao?.perfil.id === id && aceiteVale(sessao.perfil.termos)) return { ...p, termos: sessao.perfil.termos };
+  const a = await pedir('/rest/v1/eventos?select=detalhe&usuario=eq.' + id + '&acao=eq.' + encodeURIComponent(ACEITE) + '&order=recebido_em.desc&limit=50', { jwt }); if (!a.ok) return recusa(a); const v = maiorAceite((await a.json() as { detalhe: string }[]).map(x => x.detalhe)); return v ? { ...p, termos: v } : p;
 }
 interface Token { access_token: string; refresh_token: string; expires_in: number; user: { id: string } }
 const montar = (t: Token, p: Perfil): Sessao => ({ acesso: t.access_token, renova: t.refresh_token, vence: Date.now() + t.expires_in * 1000, perfil: p });

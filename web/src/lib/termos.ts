@@ -1,5 +1,13 @@
-/** Mude a versão quando o texto mudar de verdade: todos precisam aceitar de novo no próximo acesso. */
+/** VERSAO_TERMOS muda com o texto e só gera um aviso. */
 export const VERSAO_TERMOS = '1.5', DATA_TERMOS = '25/12/2026', ACEITE = 'Aceitou os termos';
+/** O que mudou na versão atual, em uma frase, para o aviso. */
+export const MUDANCA = 'O PDF e o texto lido ficam guardados só no seu aparelho, e você já pode arquivar ou excluir os seus documentos.';
+/** Aceites desta versão em diante continuam valendo. Aumente só quando a mudança for relevante (novo dado pessoal, novo destino, nova responsabilidade): todos terão de aceitar de novo. */
+export const ACEITE_DESDE = '1.4';
+const partes = (v: string) => v.split('.').map(Number), antes = (a: string, b: string) => { const x = partes(a), y = partes(b); return (x[0] - y[0] || (x[1] ?? 0) - (y[1] ?? 0)) < 0; };
+export const aceiteVale = (v?: string) => !!v && /^\d+\.\d+$/.test(v) && !antes(v, ACEITE_DESDE);
+/** Maior versão entre os aceites gravados ("versão 1.4"). */
+export const maiorAceite = (l: string[]) => l.map(d => d.replace(/^versão /, '')).filter(aceiteVale).sort((a, b) => antes(a, b) ? -1 : 1).at(-1);
 /** Contato e responsável, públicos por decisão de quem mantém o site. */
 export const SUPORTE = 'suportegeoreurb@gmail.com', RESPONSAVEL = 'Jonnivaldo Silva dos Santos';
 export const RESUMO = [
@@ -33,4 +41,4 @@ export const TERMOS: [string, string[]][] = [
   ['11. De quem são os documentos e o site', ['Os documentos enviados continuam sendo de quem já tinha direito sobre eles. O site não passa a ser dono dos arquivos gerados: você pode usá-los no seu trabalho, respeitando os direitos de terceiros.', 'A logomarca que você colocar em Meus dados aparece no cabeçalho dos memoriais gerados na sua conta. Use apenas marca que você tenha autorização para usar. A presença dela, ou do nome do site no rodapé, não significa que o memorial foi conferido ou aprovado pelo site.', 'O nome, a logomarca, o layout e as partes próprias do site são do responsável pelo site. Os mapas, os dados públicos e os componentes de terceiros seguem as licenças deles.']],
   ['12. Limite de responsabilidade', ['Dentro do que a lei permite, o responsável pelo site não responde por prejuízos causados por dados errados ou incompletos enviados pelo usuário, por falta de conferência ou por uso dos arquivos fora da finalidade deles.', 'Nada aqui retira direitos que a lei garante a você nem afasta a responsabilidade de quem causar dano.']],
   ['13. Cobrança futura', ['Hoje o uso é gratuito. A qualquer momento, o site ou parte dele pode passar a ser pago. Se isso acontecer, você será avisado antes, com preço e condições, e poderá escolher não continuar. Nenhum valor será cobrado sem a sua concordância e não haverá cobrança pelo uso anterior.']],
-  ['14. Mudanças e encerramento', ['Se estes termos mudarem de forma relevante, o site pedirá um novo aceite. Você pode parar de usar e pedir o encerramento da conta quando quiser.', 'Vale a lei brasileira.']]];
+  ['14. Mudanças e encerramento', ['Se estes termos mudarem de forma relevante, o site pedirá um novo aceite. As mudanças menores são só avisadas na tela. Você pode parar de usar e pedir o encerramento da conta quando quiser.', 'Vale a lei brasileira.']]];

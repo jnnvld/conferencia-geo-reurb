@@ -340,6 +340,7 @@ iframe.leaf{display:block;width:100%;border:0}
 .cookies p{margin:0;font-size:14px;line-height:1.5}.cookies>button{flex:none}
 .entrada:has(.cookies){padding-bottom:130px}
 @media(max-width:700px){.avisos{right:12px;bottom:auto;top:calc(66px + env(safe-area-inset-top))}.cookies{flex-direction:column;align-items:stretch;gap:10px;inset:auto 10px 10px;padding:12px 14px}.cookies p{font-size:13px}.entrada:has(.cookies){padding-bottom:240px}}
+@media(max-width:1000px){.cookies.acima{bottom:calc(84px + env(safe-area-inset-bottom))}}
 .status,.hint,.motivos,.findings{overflow-wrap:anywhere}
 .top h1 button{display:block;padding:0;border:0;border-radius:8px;min-height:0}.top h1 button:hover:not(:disabled){background:none;opacity:.82}
 .conta .eu{padding:3px;border-radius:50%;border:0;min-height:0;margin-right:3px}.conta .eu .avatar{margin:0}

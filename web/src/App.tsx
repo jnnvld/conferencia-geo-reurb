@@ -6,9 +6,9 @@ import { ehAnexo } from './lib/vetores';
 import type { ItemLote } from './lib/lote';
 import { limpar } from './lib/guarda';
 import { aoMudar, perfil, revalidar, sair, type Perfil } from './lib/nuvem';
-import { VERSAO_TERMOS } from './lib/termos';
+import { aceiteVale } from './lib/termos';
 import { anotar, anotarDoc, aoMudarFila, enviar, pendentes } from './lib/historico';
-import { ArquivoPronto } from './telas/Avisos';
+import { TermosNovos, ArquivoPronto } from './telas/Avisos';
 import { Entrar } from './telas/Entrar';
 import { guardarMapa, mapaGuardado, type QualMapa } from './telas/Mapa';
 import { MarcaTopo } from './telas/Marca';
@@ -30,13 +30,13 @@ const ICONE = { inicio: 'casa', conferir: 'conferir', lote: 'lote', kml: 'conver
 let proximo = 1;
 usarTema(temaInicial()); // antes de desenhar, para não piscar
 
-const liberado = (p: Perfil | null) => !!p && !p.trocar_senha && p.termos === VERSAO_TERMOS;
+const liberado = (p: Perfil | null) => !!p && !p.trocar_senha && aceiteVale(p.termos);
 /** Entrada do site. Se a sessão cai no meio do trabalho, a tela só fica escondida e volta como estava quando a mesma pessoa entra. */
 export function App() {
   const [eu, setEu] = useState(perfil), [motivo, setMotivo] = useState(''), dono = useRef(eu); if (liberado(eu)) dono.current = eu;
   useEffect(() => { const f = aoMudar((p, m) => { if (!p && !m) dono.current = null; setEu(p); setMotivo(m); if (p) void enviar(); }); void revalidar(); void enviar(); const t = setInterval(() => void revalidar(), 300000); return () => { f(); clearInterval(t); }; }, []);
   const livre = liberado(eu);
-  return <>{!livre && <Entrar eu={eu} motivo={motivo} />}{dono.current && <div hidden={!livre}><Site key={dono.current.id} eu={dono.current} /><ArquivoPronto /></div>}</>;
+  return <>{!livre && <Entrar eu={eu} motivo={motivo} />}{dono.current && <div hidden={!livre}><Site key={dono.current.id} eu={dono.current} /><ArquivoPronto /><TermosNovos aceito={dono.current.termos} /></div>}</>;
 }
 
 function Site({ eu }: { eu: Perfil }) {
