@@ -58,16 +58,18 @@ const NOMES: Record<string, string> = { nascente: 'Leste', poente: 'Oeste', fund
 const M_CARD = /(?:(?:^|[;:.,(]|\be)\s*(?:(?:ao|a|pelo|face|rumo|lado)\s+)?|\b(?:ao|pelo|face|rumo|lado|(?:ao|pelo|no|do|de)\s+lado(?:\s+d[eo])?)\s+)(norte|sul|leste|nascente|oeste|poente|nordeste|noroeste|sudeste|sudoeste)\b(?=\s*(?:[:,(–-]|com\b|confront|limit|divi|em\b|por\b|numa?\b|med|\d|onde|e\b|[oa]s?\b|[.;]|$))/gi;
 const M_FACE = /\b(?:(?:de|pela|na|à|ao|a|sua)\s+)?(frente)\b|\b(?:(?:de|pelos?|aos?|nos?|seus?)\s+)?(fundos?)\b(?!\s+(?:de\s+(?:investimento|garantia)|imobili))|\b(?:(?:pelo|do|no|ao|de|o)\s+)?lado\s+(direito|esquerdo)\b|(?:\bpela|\bna|à)\s+(direita|esquerda)\b/gi;
 const FIM = /;|(?<!\b(?:Dr|Dra|Sr|Sra|Av|Trav|Prof|Cel|Eng|Pe|Sta|Sto|Cia|Ltda|LTDA|n|nº|R|[A-Z]))\.(?=\s|$)/;
-const CORTE = /[\s,(]*(?:\b(?:medindo|mede|med|onde|numa?|seguindo|segue|da[íi]|perfazendo|totalizando|encerrando|fechando)\b|\bna extens|\b(?:em|por|com|e)\s+(?:uma?\s+)?(?:\d|extens|[áa]rea)|[,(]?\s*\d+[.,]\d+\s*m).*$/is;
+const CORTE = /[\s,(]*(?:\b(?:bairro|cep|sem|nest[ae] (?:cidade|munic[íi]pio)|medindo|mede|med|onde|numa?|seguindo|segue|da[íi]|perfazendo|totalizando|encerrando|fechando)\b|\bna extens|\b(?:em|por|com|e)\s+(?:uma?\s+)?(?:\d|extens|[áa]rea)|[,(]?\s*\d+[.,]\d+\s*m).*$/is;
 const vizinho = (s: string) => { const v = junto(s).replace(CORTE, '').replace(/^(?:os?|as?|com|terras d[eao]s?)\s+(?=\S)/i, m => (/terras/i.test(m) ? m : '')).replace(/(?:[\s,.;:(–-]|\s(?:[eE]|ao?s?|AOS?|do|DO|de|DE|pelos?|PELOS?|pela|PELA|com|COM|sua|no))+$/, ''); return v.length > 2 && v.length < 160 ? v : ''; };
 function depois(s: string): { v: string; i: number } | null {
   for (const re of [/(?:confront|limit|extrem|divi)[a-zà-ú]*(?:-se)?\s+(?:com|ao?s?)\s+(?!\d)/i, /^[\s,:–-]*(?:com|para)\s+(?!\d)/i, /\b(?:com|para)\s+(?!\s*\d|(?:uma?\s+)?(?:extens|[áa]rea))/i, /^\s*[:–-]\s*(?!\d+[.,]\d+)/]) { const m = re.exec(s), v = m && vizinho(s.slice(m.index + m[0].length)); if (m && v) return { v, i: m.index + m[0].length }; }
   return null;
 }
 type Lado = Pos & { lado: string };
-/** Quem confronta de cada lado, para uma família de marcas (norte/sul ou frente/fundos). */
-function lerLados(x: string, re: RegExp): Lado[] {
-  const M = [...x.matchAll(re)].map(m => { const k = m.slice(1).find(Boolean)!.toLowerCase(); return { a: m.index, b: m.index + m[0].length, lado: NOMES[k] ?? k[0].toUpperCase() + k.slice(1) }; }), o: Lado[] = []; let inv = false;
+/** "10,00 m de frente" ou "frente para a rua, medindo 10,00 m". */
+const medidaDaFrente = (x: string, a: number, b: number) => (/(\d+(?:,\d+)?)\s*(m|metros)\s+(?:de|na)\s*$/i.exec(x.slice(Math.max(0, a - 30), a)) ?? /^[\s,]*(?:medindo|com|numa extens[ãa]o de)\s+(\d+(?:,\d+)?)\s*(m|metros)\b/i.exec(x.slice(b, b + 50)))?.[1];
+/** Quem confronta de cada lado, por ponto cardeal e por posição no lote. */
+function lerLados(x: string): Lado[] {
+  const M = [M_CARD, M_FACE].flatMap(re => [...x.matchAll(re)]).sort((m, n) => m.index - n.index).map(m => { const k = m.slice(1).find(Boolean)!.toLowerCase(); return { a: m.index, b: m.index + m[0].length, lado: NOMES[k] ?? k[0].toUpperCase() + k.slice(1) }; }), o: Lado[] = []; let inv = false;
   for (let i = 0; i < M.length; i++) {
     const m = M[i], prox = M[i + 1]?.a ?? x.length; let s = x.slice(m.b, Math.min(prox, m.b + 300)); const f = FIM.exec(s); if (f) s = s.slice(0, f.index);
     // "com o Lote 13 ao norte, com a Rua A ao sul": o nome vem antes da marca
@@ -86,6 +88,10 @@ function peloPerimetro(d: Doc): Lados[] {
 }
 /** A frase das confrontações, como está no documento. */
 function lerLiteral(t: string, x: string, l: Lado[], vertices: boolean): string {
+  if (l.length === 1 && l[0].lado === 'Frente') return ''; // só a rua da frente não é descrição dos vizinhos
+  const s = lerFrase(t, x, l, vertices), k = s.search(/\b(?:confront|limit|dividindo|extremando)[a-zà-ú]*/i); return k > 0 && /\b(?:norte|sul|leste|oeste|fundos|lado|frente|direita|esquerda)\b/i.test(s.slice(k)) && !/\b(?:norte|sul|leste|oeste|fundos|lado|direita|esquerda)\b/i.test(s.slice(0, k)) ? s.slice(k) : s;
+}
+function lerFrase(t: string, x: string, l: Lado[], vertices: boolean): string {
   if (l.length) { const a = Math.min(...l.map(q => q.a)), u = Math.max(...l.map(q => q.b)), b = u + (FIM.exec(x.slice(u, u + 200))?.index ?? 0), antes = x.slice(Math.max(0, a - 250), a), i = Math.max(antes.lastIndexOf(';'), antes.search(/\.\s+(?=[^.]*$)/) + 1); if (b - a < 1500) return junto(t.slice(Math.max(0, a - 250) + (i > 0 ? i + 1 : 0), b)).replace(/^\S*?\s/, m => (a > 250 && i <= 0 ? '' : m)); }
   if (vertices) return ''; // no memorial, os confrontantes já estão na tabela de vértices
   return [...x.matchAll(/[^.;]*\b(?:confront|limita-se|limitando|dividindo|(?:divisa|limites?|linha divis[óo]ria) com)[^.;]*/gi)].slice(0, 4).map(m => junto(t.slice(m.index, m.index + m[0].length))).join('; ').slice(0, 900);
@@ -104,17 +110,23 @@ export function analisar(d: Doc): Ficha {
   const por = (k: CampoImovel, p?: Pos) => { if (p?.v) campos[k] = { v: p.v, modo: modo([p.a, p.b]), trecho: cita(t, p.a, p.b), pos: [p.a, p.b] }; };
   por('logradouro', lerLogradouro(x)); const bairro = lerBairro(x); por('bairro', bairro); if (bairro?.deduzido) campos.bairro!.modo = 'deduzido'; por('cep', lerCep(x));
   for (const k of ['lote', 'quadra', 'proprietario', 'matricula'] as const) if (base[k]) { const p = onde(t, k, base[k]); campos[k] = { v: base[k], modo: modo(p), trecho: p ? cita(t, ...p) : '', pos: p }; }
-  const c = lerLados(x, M_CARD), f = lerLados(x, M_FACE), l = c.length >= 2 || c.length > f.length ? c : f, lados: Lados[] = l.length ? l.map(q => ({ lado: q.lado, v: q.v, modo: modo([q.a, q.b]), trecho: cita(t, q.a, q.b), pos: [q.a, q.b] })) : peloPerimetro(d);
+  const l = lerLados(x), lados: Lados[] = l.length ? l.map(q => ({ lado: q.lado, v: q.v, modo: modo([q.a, q.b]), trecho: cita(t, q.a, q.b), pos: [q.a, q.b] })) : peloPerimetro(d);
   if (!campos.logradouro) { // a rua da frente é o endereço do lote
-    const frente = f.find(q => q.lado === 'Frente' && ehRua(q.v)), ruas = [...new Set(lados.flatMap(q => q.v.split(/;\s*/)).filter(ehRua))], v = frente?.v ?? (ruas.length === 1 ? ruas[0] : '');
+    const frente = l.find(q => q.lado === 'Frente' && ehRua(q.v)), ruas = [...new Set(lados.flatMap(q => q.v.split(/;\s*/)).filter(ehRua))], v = frente?.v ?? (ruas.length === 1 ? ruas[0] : '');
     if (v) campos.logradouro = { v, modo: 'deduzido', trecho: frente ? cita(t, frente.a, frente.b) : 'Única rua entre os confrontantes.', pos: frente && [frente.a, frente.b] };
   }
+  // "para a referida alameda" é a rua do próprio imóvel; a medida da frente vai junto do nome
+  const rua = campos.logradouro?.v.replace(/,.*$/, ''), fr = lados.find(q => q.lado === 'Frente'), po = l.find(q => q.lado === 'Frente');
+  if (fr && rua && /^(?:referid|mesm|dit|citad|mencionad)[oa]\s/i.test(fr.v)) fr.v = rua;
+  if (fr && po) { const antes = x.slice(0, po.a), k = [...antes.matchAll(/\bfrente\b/gi)].at(-1), med = k && medidaDaFrente(x, k.index, po.b); if (med) fr.v += ' (' + med + 'm)'; }
+  lados.forEach(q => { q.v = q.v[0].toUpperCase() + q.v.slice(1); });
   return { campos, confrontantes: lados, literal: lerLiteral(t, x, l, !!poligono(d)?.vertices.some(v => v.conf?.trim())) };
 }
 
-/** Linhas de confrontantes para revisar: as achadas e, da mesma família, as que faltaram. */
+/** Linhas de confrontantes para revisar: frente, fundos e o jeito que o documento usa (pontos cardeais, lados ou os dois). */
 export function linhasDe(f: Ficha): Confrontante[] {
-  const tem = f.confrontantes.map(c => c.lado), fam = tem.some(k => FACES.includes(k)) ? FACES : CARDEAIS; return [...fam, ...tem.filter(k => !fam.includes(k))].map(lado => ({ lado, texto: f.confrontantes.find(c => c.lado === lado)?.v ?? '' }));
+  const tem = f.confrontantes.map(c => c.lado), lateral = tem.some(k => /^Lado/.test(k)), cardeal = tem.some(k => CARDEAIS.includes(k)), fam = ['Frente', ...(cardeal || !lateral ? CARDEAIS : []), ...(lateral ? ['Lado direito', 'Lado esquerdo'] : []), 'Fundos'];
+  return [...fam, ...tem.filter(k => !fam.includes(k))].map(lado => ({ lado, texto: f.confrontantes.find(c => c.lado === lado)?.v ?? '' }));
 }
 /** Passa a leitura para o documento. */
 export function preencher(d: Doc, f: Ficha) { d.ficha = f; const x = d.dados; (Object.keys(CAMPOS) as CampoImovel[]).forEach(k => { x[k] = f.campos[k]?.v ?? ''; }); x.confrontantes = linhasDe(f); x.literal = f.literal; x.editado = true; x.conferido = undefined; }

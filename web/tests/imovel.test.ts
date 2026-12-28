@@ -15,7 +15,7 @@ MATRÍCULA nº 12.345. IMÓVEL: LOTE de terreno próprio nº 12 da QUADRA 05 do 
 Palmeiras, nº 120, Bairro Praia Exemplo, CEP 48.280-000, medindo 10,00 m de frente com a Rua das Palmeiras; 20,00 m pelo lado direito com o LOTE 13; 20,00 m pelo lado esquerdo, com o LOTE 11; e 10,00 m de fundos, limitando-se com o LOTE 25.
 PROPRIETÁRIO: FULANO DE TAL, brasileiro, residente e domiciliado na Rua do Dono, nº 99, Bairro Longe, CEP 41.000-222.`;
 test('certidão com frente e fundos: não confunde o endereço do cartório nem o do dono', () => {
-  expect(ver(CERTIDAO)).toEqual({ logradouro: 'Rua das Palmeiras, nº 120', bairro: 'Praia Exemplo', cep: '48280-000', lote: '12', quadra: '05', proprietario: 'FULANO DE TAL', matricula: '12345', lados: { Frente: 'Rua das Palmeiras', 'Lado direito': 'LOTE 13', 'Lado esquerdo': 'LOTE 11', Fundos: 'LOTE 25' } });
+  expect(ver(CERTIDAO)).toEqual({ logradouro: 'Rua das Palmeiras, nº 120', bairro: 'Praia Exemplo', cep: '48280-000', lote: '12', quadra: '05', proprietario: 'FULANO DE TAL', matricula: '12345', lados: { Frente: 'Rua das Palmeiras (10,00m)', 'Lado direito': 'LOTE 13', 'Lado esquerdo': 'LOTE 11', Fundos: 'LOTE 25' } });
 });
 test('papel timbrado do cartório e sede de empresa não viram o endereço do imóvel', () => {
   const v = ver('Rua do Cartório, nº 548, Centro, Cidade Exemplo - BA CEP: 40000-111 Contatos: (71) 3000-0000. IMÓVEL: gleba de terra. PROPRIETÁRIA: EMPRESA EXEMPLO LTDA, sediada à Rua da Empresa, nº 273, Jardim Longe, inscrita no CNPJ. VENDEU o imóvel a FULANO DE TAL, brasileiro.');
@@ -32,7 +32,7 @@ test('nome antes do lado: "com o Lote 13 ao norte"', () => {
 });
 test('o que não existe no documento não é inventado', () => {
   const v = ver('CONTRATO. FULANO DE TAL, residente na Rua do Dono, 5, Bairro Longe, CEP 41000-222, vende um terreno no Rio Grande do Norte. Fundo de Investimento Exemplo. Hemisfério Sul.');
-  expect(v).toEqual({ lados: {} }); const d = doc('Texto sem nada.'); preencher(d, analisar(d)); expect(linhasDe(d.ficha!)).toEqual(['Norte', 'Sul', 'Leste', 'Oeste'].map(lado => ({ lado, texto: '' })));
+  expect(v).toEqual({ lados: {} }); const d = doc('Texto sem nada.'); preencher(d, analisar(d)); expect(linhasDe(d.ficha!)).toEqual(['Frente', 'Norte', 'Sul', 'Leste', 'Oeste', 'Fundos'].map(lado => ({ lado, texto: '' })));
 });
 test('memorial: lado calculado pela posição e rua deduzida', () => {
   const pts = [[0, 0], [10, 0], [10, 20], [0, 20]], nomes = ['Rua Projetada A', 'Lote 02', 'Lote 15', 'Lote 04'], texto = Sample.memorial(pts.map((p, i) => ({ name: 'V' + i, e: 576000 + p[0], n: 8614000 + p[1], conf: nomes[i] })), Sample.CRS24, 3);
