@@ -5,12 +5,13 @@ import { Cad, type OpcoesCena } from '../motor/cad.js';
 import { Conf } from '../motor/conferencia.js';
 import { montarPlanta, type DadosPlanta } from '../motor/planta.js';
 import { deslocar, divergente, duvidosa, temNumero, type Palavra } from './duvidas';
+import type { FolhaLida } from './achar';
 import type { Ficha } from './imovel';
 import type { Ajuste, Avaliacao, Crs, Leitura, Poligono, Vertice } from '../motor/tipos';
 
 export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; /** Azimutes dentro do desenho; na tabela eles saem sempre. */ azimutes: boolean; conf: boolean; /** Identificação do imóvel no centro do desenho. */ ident: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
 export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, azimutes: false, conf: true, ident: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
-export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][]; /** Leitura do módulo Dados do imóvel; fica só no aparelho. */ ficha?: Ficha }
+export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][]; /** Leitura do módulo Dados do imóvel; fica só no aparelho. */ ficha?: Ficha; /** Onde começa e termina cada página no texto lido. */ folhas?: FolhaLida[] }
 export interface LeituraOcr { paginas: number; conf: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 export type Campo = 'name' | 'e' | 'n' | 'az' | 'dist' | 'conf';
 export const ROTULO: Record<Campo, string> = { name: 'Nome', e: 'E', n: 'N', az: 'Azimute', dist: 'Distância', conf: 'Confrontante' };

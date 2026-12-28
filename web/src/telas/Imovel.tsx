@@ -12,6 +12,7 @@ import type { Perfil } from '../lib/nuvem';
 import type { Origem } from '../motor/planta.js';
 import { Original } from './Conferir';
 import { Recorte } from './Duvidas';
+import { Localizar } from './Localizar';
 import { Baixar, DOCS, Entrada, Icone, Marca, Soltar, Status, type Msg } from './pecas';
 
 const NADA: Msg = { t: '' }, LIMITE = 50 * 1024 * 1024, ACEITA = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
@@ -32,7 +33,7 @@ function Trecho({ doc, a, nome }: { doc: Doc; a?: Achado; nome: string }) {
 }
 
 export function Imovel({ eu, seguir }: { eu: Perfil; /** Leva o documento confirmado para a conferência. */ seguir: (d: Doc) => boolean }) {
-  const [doc, setDoc] = useState<Doc | null>(null), [m, setM] = useState<Msg>(NADA), [prog, setProg] = useState<{ p: number; t: string; f: File[] } | null>(null), [negados, setNegados] = useState<string[]>([]), [visto, setVisto] = useState(false), [vez, setVez] = useState(0), [ends, setEnds] = useState(false);
+  const [doc, setDoc] = useState<Doc | null>(null), [m, setM] = useState<Msg>(NADA), [prog, setProg] = useState<{ p: number; t: string; f: File[] } | null>(null), [negados, setNegados] = useState<string[]>([]), [visto, setVisto] = useState(false), [vez, setVez] = useState(0), [ends, setEnds] = useState(false), [vista, setVista] = useState<'dados' | 'localizar'>('dados');
   const parar = useRef<AbortController | null>(null), topo = useRef<HTMLElement>(null), fim = useRef<HTMLElement>(null), id = 'analise-' + eu.id, ok = !!doc?.dados.conferido, x = doc?.dados;
   // fechar a página no meio da revisão não perde nada: a cópia fica neste aparelho
   useEffect(() => { let vivo = true; void buscar(eu.id, id).then(c => { if (vivo && c?.doc.ficha) setDoc(d => { if (d) return d; setVisto(!!c.doc.dados.conferido); return c.doc; }); }); return () => { vivo = false; parar.current?.abort(); }; }, [eu.id, id]);
@@ -50,7 +51,7 @@ export function Imovel({ eu, seguir }: { eu: Perfil; /** Leva o documento confir
     try {
       const l = await lerArquivos(bons, { pages: '', forceOcr: comOcr, sinal: ac.signal }, (p, t) => setProg({ p, t: ac.signal.aborted ? 'Cancelando ao fim desta página' : t, f: bons })); setProg({ p: 1, t: 'Procurando os dados do imóvel', f: bons });
       if (!/[A-Za-zÀ-ú]{3}/.test(l.text)) throw new Error('Não foi possível ler texto neste arquivo. Envie uma cópia mais nítida, reta e bem iluminada.');
-      const d = novoDoc({ arquivo: bons.map(f => f.name).join(', '), arquivos: bons, texto: l.text, extraido: l.text, ocr: l.ocrPages ? { paginas: l.ocrPages, conf: l.confidence, palavras: l.palavras, imagens: l.imagens, soltas: l.soltas } : null, titulo: bons[0].name.replace(/\.[^.]+$/, '').toUpperCase() });
+      const d = novoDoc({ arquivo: bons.map(f => f.name).join(', '), arquivos: bons, texto: l.text, extraido: l.text, ocr: l.ocrPages ? { paginas: l.ocrPages, conf: l.confidence, palavras: l.palavras, imagens: l.imagens, soltas: l.soltas } : null, titulo: bons[0].name.replace(/\.[^.]+$/, '').toUpperCase(), folhas: l.folhas });
       d.dados.imovel = lerDados(l.text).imovel; ler(d); preencher(d, analisar(d)); await esquecer(id); setDoc(d); setVisto(false); setVez(n => n + 1); anotar('Leu dados do imóvel', d.arquivo + (l.ocrPages ? ' (OCR)' : ''));
       requestAnimationFrame(() => topo.current?.scrollIntoView({ block: 'start' }));
     } catch (e) { setM({ t: erro(e), ruim: !ac.signal.aborted }); } finally { setProg(null); }
@@ -76,12 +77,15 @@ export function Imovel({ eu, seguir }: { eu: Perfil; /** Leva o documento confir
 
   return <div className="imovel">
     <div className="ola"><div><h2>Dados do imóvel</h2><p>Envie a certidão, a escritura, o contrato ou o memorial. O site lê os dados, você confere e segue para os arquivos.</p></div>{doc && !prog && <div className="botoes"><button onClick={descartar}>Descartar leitura</button></div>}</div>
+    <div className="seg vistas" role="group" aria-label="O que fazer com o documento">{([['dados', 'Dados lidos'], ['localizar', 'Localizar no documento']] as const).map(([k, t]) => <button key={k} aria-pressed={vista === k} onClick={() => setVista(k)}>{t}</button>)}</div>
     {!prog && <Soltar titulo={doc ? 'Ler outro documento' : 'Escolha ou solte aqui o documento'} ajuda="PDF, JPG ou PNG, até 50 MB. Pode enviar várias páginas do mesmo documento de uma vez. A leitura é feita no seu aparelho." aceita={ACEITA} varios receber={f => void receber(f)} />}
     {negados.length > 0 && <div className="negados" role="alert"><Icone d="alerta" /><ul>{negados.map(t => <li key={t}>{t}</li>)}</ul></div>}
     {andamento}
     {(!doc || !!prog) && <Status m={m} />}
-    {!doc && !prog && <section className="bloco"><h3>O que é lido</h3><p className="hint">Logradouro, lote, quadra, bairro, CEP, proprietário, matrícula e confrontantes. O que não estiver no documento aparece como "Não identificado", para você preencher.</p></section>}
-    {doc && x && !prog && <section className="revisao" ref={topo}>
+    {!doc && !prog && vista === 'localizar' && <section className="bloco"><h3>Como localizar</h3><p className="hint">Envie o documento e digite uma rua, uma matrícula, um lote, uma quadra ou um nome. O site abre a página e marca onde está escrito.</p></section>}
+    {doc && !prog && vista === 'localizar' && <Localizar key={doc.arquivo + doc.texto.length} doc={doc} />}
+    {!doc && !prog && vista === 'dados' && <section className="bloco"><h3>O que é lido</h3><p className="hint">Logradouro, lote, quadra, bairro, CEP, proprietário, matrícula e confrontantes. O que não estiver no documento aparece como "Não identificado", para você preencher.</p></section>}
+    {doc && x && !prog && vista === 'dados' && <section className="revisao" ref={topo}>
       <div className="orig"><h3>Documento</h3><p className="hint">{doc.arquivo}{doc.ocr ? '. Lido por OCR, confiança média de ' + Math.round(doc.ocr.conf ?? 0) + '%.' : ''}</p><Original arquivos={doc.arquivos} />{!doc.ocr && doc.arquivos.some(f => /\.pdf$/i.test(f.name)) && <button className="link" onClick={() => void receber(doc.arquivos, true)}>Leitura ruim? Ler de novo como imagem (OCR)</button>}</div>
       <div className="dados"><h3>Dados lidos</h3>
         <p className={'hint' + (faltam.length ? ' need' : '')}>{faltam.length ? faltam.length + (faltam.length === 1 ? ' campo não identificado.' : ' campos não identificados.') + ' Preencha à mão ou deixe em branco.' : 'Todos os campos têm informação.'}{incertos > 0 && ' ' + incertos + ' com leitura incerta.'} Compare cada um com o documento.</p>

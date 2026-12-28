@@ -6,12 +6,13 @@ import { decodificar } from './arquivos';
 import { ehEscritorio, ehExcel2003, excel2003, lerEscritorio } from './escritorio';
 import { ehAnexo, ehVetor, lerVetor, paraTexto } from './vetores';
 import { parseXml } from '../motor/xml.js';
-import { juntar, type Lida, type Palavra } from './duvidas';
+import type { FolhaLida } from './achar';
+import { juntar, type Caixa, type Lida, type Palavra } from './duvidas';
 type Aviso = (p: number, msg: string) => void;
 interface Opcoes { pages: string; forceOcr: boolean; sinal?: AbortSignal }
 const seguir = (o: Opcoes) => { if (o.sinal?.aborted) throw new Error('Leitura cancelada.'); };
-export interface Lido { text: string; ocrPages: number; confidence: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
-interface Parte { text: string; ocrPages: number; conf: number; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
+export interface Lido { text: string; ocrPages: number; confidence: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[]; folhas: FolhaLida[] }
+interface Parte { text: string; ocrPages: number; conf: number; palavras: Palavra[]; imagens: Blob[]; soltas: string[]; folhas: FolhaLida[] }
 const bib = (p: string) => new URL('bib/' + p, document.baseURI).href;
 
 // Dois leitores em paralelo quando o computador aguenta; senão, um faz as duas leituras em sequência.
@@ -42,16 +43,16 @@ async function ocr(original: HTMLCanvasElement, aviso: (p: number, carregando: b
   try {
     let A: Lida[], B: Lida[]; if (N === 2) [A, B] = await Promise.all([ler(ws[0], limpa), ler(ws[1], simples)]); else { A = await ler(ws[0], limpa); vez = 1; B = await ler(ws[0], simples); }
     const r = juntar(A, B), im = await new Promise<Blob>((ok, er) => c.toBlob(b => (b ? ok(b) : er(new Error('Não foi possível guardar a imagem da página.'))), 'image/jpeg', 0.8));
-    return { text: r.text, ocrPages: 1, conf: r.conf, palavras: r.palavras, imagens: [im], soltas: r.soltas };
+    return { text: r.text, ocrPages: 1, conf: r.conf, palavras: r.palavras, imagens: [im], soltas: r.soltas, folhas: [{ f: 0, n: 1, total: 1, a: 0, b: r.text.length, p: 0 }] };
   } finally { noOcr = null; }
 }
 /** Junta páginas ou arquivos, levando as posições das palavras para o texto completo. */
 function somar(l: Parte[]): Parte {
-  const o: Parte = { text: '', ocrPages: 0, conf: 0, palavras: [], imagens: [], soltas: [] };
-  l.forEach((q, i) => { if (i) o.text += '\n'; const d = o.text.length, p = o.imagens.length; q.palavras.forEach(w => o.palavras.push({ ...w, a: w.a + d, b: w.b + d, p: w.p + p })); o.text += q.text; o.ocrPages += q.ocrPages; o.conf += q.conf; o.imagens.push(...q.imagens); o.soltas.push(...q.soltas); });
+  const o: Parte = { text: '', ocrPages: 0, conf: 0, palavras: [], imagens: [], soltas: [], folhas: [] };
+  l.forEach((q, i) => { if (i) o.text += '\n'; const d = o.text.length, p = o.imagens.length; q.palavras.forEach(w => o.palavras.push({ ...w, a: w.a + d, b: w.b + d, p: w.p + p })); q.folhas.forEach(z => o.folhas.push({ ...z, a: z.a + d, b: z.b + d, p: z.p < 0 ? -1 : z.p + p })); o.text += q.text; o.ocrPages += q.ocrPages; o.conf += q.conf; o.imagens.push(...q.imagens); o.soltas.push(...q.soltas); });
   return o;
 }
-const soTexto = (text: string): Parte => ({ text, ocrPages: 0, conf: 0, palavras: [], imagens: [], soltas: [] });
+const soTexto = (text: string): Parte => ({ text, ocrPages: 0, conf: 0, palavras: [], imagens: [], soltas: [], folhas: [{ f: 0, n: 1, total: 1, a: 0, b: text.length, p: -1 }] });
 export function paginas(s: string, total: number): number[] {
   if (!s.trim()) return Array.from({ length: total }, (_, i) => i + 1);
   const out = new Set<number>();
@@ -59,14 +60,16 @@ export function paginas(s: string, total: number): number[] {
   if (!out.size) throw new Error('O PDF tem ' + total + ' página(s); nenhuma está no intervalo informado.');
   return [...out].sort((a, b) => a - b);
 }
+/** Texto da página e onde cada pedaço dele está (canto, direção e tamanho, em pontos do PDF). */
 async function textoDaPagina(page: PDFPageProxy) {
+  const itens: { a: number; b: number; s: string; m: number[]; w: number; h: number }[] = [];
   const c = await page.getTextContent(); let s = '', y: number | null = null, fim: number | null = null;
   c.items.forEach(i => {
     if (!('str' in i)) return; const ny = i.transform[5], h = Math.abs(i.transform[3]) || 10;
     if (y != null && Math.abs(ny - y) > h * 0.5) { if (!s.endsWith('\n')) s += '\n'; } else if (fim != null && i.transform[4] - fim > h * 0.15 && !/\s$/.test(s)) s += ' ';
-    s += i.str; if (i.str.trim()) { y = ny; fim = i.transform[4] + i.width; }
+    if (i.str.trim()) itens.push({ a: s.length, b: s.length + i.str.length, s: i.str, m: i.transform as number[], w: i.width, h: Math.hypot(i.transform[2], i.transform[3]) || 10 }); s += i.str; if (i.str.trim()) { y = ny; fim = i.transform[4] + i.width; }
   });
-  return s;
+  return { s, itens };
 }
 async function abrirLib() {
   const [lib, trab] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.min.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
@@ -92,6 +95,17 @@ export async function verPdf(file: File, pagina: (b: Blob, n: number, total: num
     }
   } finally { await tarefa.destroy(); }
 }
+/** Uma página por vez, com a posição de qualquer trecho do texto dela. O PDF fica aberto até "fechar". */
+export async function abrirPdf(file: File) {
+  const lib = await abrirLib(), tarefa = abrir(lib, await file.arrayBuffer()), pdf = await tarefa.promise;
+  return { fechar: () => void tarefa.destroy(), async pagina(n: number): Promise<{ img: Blob; caixas: (a: number, b: number) => Caixa[] }> {
+    const page = await pdf.getPage(n), v = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1600 / v.width) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await page.render({ canvas: c, viewport: vp }).promise; const { itens } = await textoDaPagina(page); page.cleanup(); const x = c.getContext('2d')!, img = await new Promise<Blob>((ok, er) => c.toBlob(b => (b ? ok(b) : er(new Error('Não foi possível mostrar a página.'))), 'image/jpeg', 0.85));
+    return { img, caixas: (a, b) => itens.filter(i => i.b > a && i.a < b).map(i => { // o PDF informa a largura do pedaço inteiro; dentro dele, a posição segue a largura das letras
+      x.font = '20px Arial, sans-serif'; const L = (n: number) => x.measureText(i.s.slice(0, Math.max(0, n))).width / (x.measureText(i.s).width || 1) * i.w, k0 = L(a - i.a), k1 = L(b - i.a), r = Math.hypot(i.m[0], i.m[1]) || 1, u = [i.m[0] / r, i.m[1] / r], p = ([k, h]: number[]) => vp.convertToViewportPoint(i.m[4] + u[0] * k - u[1] * h, i.m[5] + u[1] * k + u[0] * h), l = [[k0, -.25 * i.h], [k1, -.25 * i.h], [k0, i.h], [k1, i.h]].map(p);
+      return [Math.min(...l.map(z => z[0])), Math.min(...l.map(z => z[1])), Math.max(...l.map(z => z[0])), Math.max(...l.map(z => z[1]))] as Caixa; }) };
+  } };
+}
 /** Página digitalizada: uma imagem cobre boa parte dela. O texto que houver é só carimbo de assinatura ou protocolo. */
 async function digitalizada(page: PDFPageProxy, OPS: Record<string, number>): Promise<boolean> {
   const l = await page.getOperatorList(), v = page.getViewport({ scale: 1 }), pilha: number[][] = []; let m = [1, 0, 0, 1, 0, 0];
@@ -110,16 +124,16 @@ async function lerPdf(file: File, o: Opcoes, aviso: Aviso): Promise<Parte> {
   const lib = await abrirLib(), tarefa = abrir(lib, await file.arrayBuffer());
   try {
     const pdf = await tarefa.promise.catch(e => { throw new Error(e?.name === 'PasswordException' ? 'O PDF tem senha. Remova a senha e tente de novo.' : 'Não foi possível abrir o PDF: ' + (e?.message || e)); });
-    const lista = paginas(o.pages, pdf.numPages), out: Parte[] = [];
+    const lista = paginas(o.pages, pdf.numPages), out: Parte[] = [], por = (q: Parte, n: number) => out.push({ ...q, folhas: q.folhas.map(z => ({ ...z, n, total: pdf.numPages })) });
     for (let k = 0; k < lista.length; k++) {
       seguir(o); const page = await pdf.getPage(lista[k]), msg = 'Página ' + lista[k] + ' de ' + pdf.numPages; aviso(k / lista.length, msg);
-      const s = o.forceOcr ? '' : await textoDaPagina(page);
+      const s = o.forceOcr ? '' : (await textoDaPagina(page)).s;
       const letras = (s.match(/[A-Za-zÀ-ú0-9]/g) || []).length;
       if (letras < 80 || (letras < 1200 && await digitalizada(page, lib.OPS as unknown as Record<string, number>))) {
         const b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(4, 2500 / Math.min(b.width, b.height)) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
         await page.render({ canvas: c, viewport: vp }).promise; await apagarCarimbo(page, vp, c);
-        out.push(await ocr(c, (p, carr) => aviso((k + p) / lista.length, carr ? 'Carregando o OCR' : msg + ', lendo a imagem duas vezes')));
-      } else out.push(soTexto(s));
+        por(await ocr(c, (p, carr) => aviso((k + p) / lista.length, carr ? 'Carregando o OCR' : msg + ', lendo a imagem duas vezes')), lista[k]);
+      } else por(soTexto(s), lista[k]);
     }
     return somar(out);
   } finally { await tarefa.destroy(); }
@@ -150,7 +164,7 @@ export function lerArquivos(files: File[], o: Opcoes, aviso: Aviso): Promise<Lid
       else if (/\.(txt|csv|tsv|asc|md)$/i.test(f.name) || f.type.startsWith('text/')) r = soTexto(decodificar(await f.arrayBuffer()));
       else if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name)) r = await lerImagem(f, rep);
       else throw new Error('Formato não aceito: ' + f.name + '. São lidos PDF, imagens, Word, planilhas, TXT, CSV, KML, KMZ, XML, DXF, GeoJSON, GPX e Shapefile.');
-      out.push(r);
+      out.push({ ...r, folhas: r.folhas.map(z => ({ ...z, f: i })) });
     }
     seguir(o); const s = somar(out); return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };
   });
