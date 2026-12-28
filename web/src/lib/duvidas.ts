@@ -13,7 +13,8 @@ export const duvidosa = (w: Palavra) => !w.ok && temNumero(w.t + (w.alt ?? '')) 
 
 const limpo = (s: string) => s.replace(/[º°˚*]/g, '°').replace(/[’‘´`′]/g, "'").replace(/[”“″]/g, '"').replace(/''/g, '"').replace(/\s/g, '').replace(/^[^0-9A-Za-zÀ-ú]+|[.,;:)\]|]+$/g, '').replace(/(\d)me?$/, '$1');
 const sobre = (a: Caixa, b: Caixa) => { const x = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), y = Math.min(a[3], b[3]) - Math.max(a[1], b[1]); return x > 0.3 * Math.min(a[2] - a[0], b[2] - b[0]) && y > 0.4 * Math.min(a[3] - a[1], b[3] - b[1]); };
-const nota = (l: Lida[]) => l.reduce((s, w) => s + (w.conf > 30 ? w.conf : 0), 0);
+/** Quanto a leitura vale: letras lidas com segurança. A soma simples das confianças premiava leitura cheia de sujeira. */
+export const nota = (l: Lida[]) => l.reduce((s, w) => s + (w.conf >= CONF_MIN ? w.t.length : 0) + w.conf / 1e6, 0);
 
 export function juntar(A: Lida[], B: Lida[]): { text: string; palavras: Palavra[]; soltas: string[]; conf: number } {
   if (nota(B) > nota(A)) [A, B] = [B, A]; // a base é a leitura mais completa e segura; a outra só levanta dúvidas

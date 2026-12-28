@@ -48,3 +48,16 @@ export function tirarLinhas(g: Uint8Array, w: number, h: number) {
   for (let i = 0; i < g.length; i++) if (apaga[i]) { borda(i - w); borda(i + w); borda(i - 1); borda(i + 1); }
   for (let i = 0; i < g.length; i++) if (apaga[i]) g[i] = 255;
 }
+/** Limiar adaptativo de Sauvola: cada ponto é comparado com a vizinhança dele, para sombra forte e papel manchado. "rigor" maior apaga mais; "contraste" maior escurece a tinta fraca. */
+export function adaptar(g: Uint8Array, w: number, h: number, { rigor = 0.12, contraste = 1, raio = Math.max(8, Math.round(Math.min(w, h) / 90)) } = {}): Uint8Array {
+  const o = new Uint8Array(w * h), r = raio, S = new Float64Array(w), Q = new Float64Array(w); // somas por coluna: não guarda a página inteira de novo
+  const v = (i: number) => { const x = (g[i] - 255) * contraste + 255; return x < 0 ? 0 : x; };
+  const linha = (y: number, s: number) => { for (let x = 0, i = y * w; x < w; x++, i++) { const a = v(i); S[x] += s * a; Q[x] += s * a * a; } };
+  for (let y = 0; y < Math.min(h, r); y++) linha(y, 1);
+  for (let y = 0; y < h; y++) {
+    if (y + r < h) linha(y + r, 1); if (y - r - 1 >= 0) linha(y - r - 1, -1); const ny = Math.min(h - 1, y + r) - Math.max(0, y - r) + 1; let s = 0, q = 0;
+    for (let x = 0; x < Math.min(w, r); x++) { s += S[x]; q += Q[x]; }
+    for (let x = 0; x < w; x++) { if (x + r < w) { s += S[x + r]; q += Q[x + r]; } if (x - r - 1 >= 0) { s -= S[x - r - 1]; q -= Q[x - r - 1]; } const n = ny * (Math.min(w - 1, x + r) - Math.max(0, x - r) + 1), m = s / n, d = Math.sqrt(Math.max(0, q / n - m * m)); o[y * w + x] = v(y * w + x) <= m * (1 + rigor * (d / 128 - 1)) ? 0 : 255; }
+  }
+  return o;
+}

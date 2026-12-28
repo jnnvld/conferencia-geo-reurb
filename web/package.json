@@ -7,6 +7,7 @@
     "dev": "vite",
     "types": "tsc --noEmit",
     "test": "vitest run",
+    "avaliar": "VER=1 vitest run tests/avaliacao.test.ts",
     "build": "vite build"
   },
   "dependencies": {

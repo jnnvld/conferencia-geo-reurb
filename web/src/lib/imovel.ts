@@ -2,8 +2,9 @@
    É leitura por padrões de redação: serve de sugestão, e quem confere decide. O que não for achado fica vazio, nunca inventado. */
 import { Geo } from '../motor/geo.js';
 import type { Confrontante, DadosPlanta, Origem } from '../motor/planta.js';
-import { lerDados, poligono, type Doc } from './documento';
+import { lerDados, lerProprietarios, poligono, type Doc } from './documento';
 import { CONF_MIN, type Palavra } from './duvidas';
+import { letrasNoLugar } from './extenso';
 
 export const CAMPOS = { logradouro: 'Logradouro / rua', lote: 'Número do lote', quadra: 'Quadra', bairro: 'Bairro', cep: 'CEP', proprietario: 'Nome do proprietário', matricula: 'Matrícula' } as const;
 export type CampoImovel = keyof typeof CAMPOS;
@@ -11,11 +12,11 @@ export type CampoImovel = keyof typeof CAMPOS;
 export type Modo = 'lido' | 'duvida' | 'deduzido';
 export interface Achado { v: string; modo: Modo; trecho: string; /** Posição no texto lido, para mostrar o recorte da imagem. */ pos?: [number, number] }
 export interface Lados extends Achado { lado: string }
-export interface Ficha { campos: Partial<Record<CampoImovel, Achado>>; confrontantes: Lados[]; literal: string }
+export interface Ficha { campos: Partial<Record<CampoImovel, Achado>>; confrontantes: Lados[]; literal: string; /** Conclusões do site, que o documento não escreve: a pessoa aceita ou não. Nunca entram sozinhas. */ sugestoes?: Partial<Record<CampoImovel, Achado>>; sugeridos?: Lados[]; /** Pontos que pedem consulta ao documento. */ avisos?: string[] }
 export const CARDEAIS = ['Norte', 'Sul', 'Leste', 'Oeste'], FACES = ['Frente', 'Fundos', 'Lado direito', 'Lado esquerdo'], LADOS = [...CARDEAIS, 'Nordeste', 'Noroeste', 'Sudeste', 'Sudoeste', ...FACES, 'Outro'];
 
 /** Trocas de mesmo tamanho: as posições continuam valendo no texto original. Rótulo no começo da linha ("Área:") encerra o campo anterior. */
-const limpar = (t: string) => t.replace(/\|/g, ' ').replace(/\n(?=[ \t]*[A-ZÀ-Ú][^\n:;,.]{1,32}:)/g, ';').replace(/[\n\r\t]/g, ' ');
+const limpar = (t: string) => letrasNoLugar(t).replace(/\|/g, ' ').replace(/\n(?=[ \t]*[A-ZÀ-Ú][^\n:;,.]{1,32}:)/g, ';').replace(/[\n\r\t]/g, ' ');
 const junto = (s: string) => s.replace(/[|\s]+/g, ' ').trim();
 const cita = (t: string, a: number, b: number) => { const i = Math.max(0, a - 70), f = Math.min(t.length, b + 50); return (i ? '…' : '') + junto(t.slice(i, f)) + (f < t.length ? '…' : ''); };
 const casos = (l: string[]) => '(?:' + l.flatMap(p => [p, p.toUpperCase(), p[0].toUpperCase() + p.slice(1)]).join('|') + ')';
@@ -94,6 +95,7 @@ function lerLiteral(t: string, x: string, l: Lado[], vertices: boolean): string 
 function lerFrase(t: string, x: string, l: Lado[], vertices: boolean): string {
   if (l.length) { const a = Math.min(...l.map(q => q.a)), u = Math.max(...l.map(q => q.b)), b = u + (FIM.exec(x.slice(u, u + 200))?.index ?? 0), antes = x.slice(Math.max(0, a - 250), a), i = Math.max(antes.lastIndexOf(';'), antes.search(/\.\s+(?=[^.]*$)/) + 1); if (b - a < 1500) return junto(t.slice(Math.max(0, a - 250) + (i > 0 ? i + 1 : 0), b)).replace(/^\S*?\s/, m => (a > 250 && i <= 0 ? '' : m)); }
   if (vertices) return ''; // no memorial, os confrontantes já estão na tabela de vértices
+  const entre = /\b(?:situad|localizad)[oa]s?\s+entre\s[^;:]{5,400}?(?=,?\s+com\s+as\s+seguintes|[;:]|\.\s|$)/i.exec(x); if (entre) return junto(t.slice(entre.index, entre.index + entre[0].length));
   return [...x.matchAll(/[^.;]*\b(?:confront|limita-se|limitando|dividindo|(?:divisa|limites?|linha divis[óo]ria) com)[^.;]*/gi)].slice(0, 4).map(m => junto(t.slice(m.index, m.index + m[0].length))).join('; ').slice(0, 900);
 }
 
@@ -108,7 +110,8 @@ export const palavrasEm = (d: Doc, p?: [number, number]): Palavra[] => (p && d.o
 export function analisar(d: Doc): Ficha {
   const t = d.texto, x = limpar(t), base = lerDados(t), campos: Ficha['campos'] = {}, modo = (p?: [number, number]): Modo => (palavrasEm(d, p).some(w => w.conf < CONF_MIN || w.alt != null) ? 'duvida' : 'lido');
   const por = (k: CampoImovel, p?: Pos) => { if (p?.v) campos[k] = { v: p.v, modo: modo([p.a, p.b]), trecho: cita(t, p.a, p.b), pos: [p.a, p.b] }; };
-  por('logradouro', lerLogradouro(x)); const bairro = lerBairro(x); por('bairro', bairro); if (bairro?.deduzido) campos.bairro!.modo = 'deduzido'; por('cep', lerCep(x));
+  // "localizados entre a Rua A, a Rua B e a Etapa 4": são os limites da quadra, não o endereço
+  const rua = lerLogradouro(x); if (!rua || !/\bentre\s[^;:.]{0,160}$/i.test(x.slice(Math.max(0, rua.a - 170), rua.a))) por('logradouro', rua); if (campos.logradouro && /\d/.test(t.slice(rua!.a, rua!.b).replace(/[,\s].*?\d+.*$/, ''))) campos.logradouro.modo = 'duvida'; const bairro = lerBairro(x); por('bairro', bairro); if (bairro?.deduzido) campos.bairro!.modo = 'deduzido'; por('cep', lerCep(x));
   for (const k of ['lote', 'quadra', 'proprietario', 'matricula'] as const) if (base[k]) { const p = onde(t, k, base[k]); campos[k] = { v: base[k], modo: modo(p), trecho: p ? cita(t, ...p) : '', pos: p }; }
   const l = lerLados(x), lados: Lados[] = l.length ? l.map(q => ({ lado: q.lado, v: q.v, modo: modo([q.a, q.b]), trecho: cita(t, q.a, q.b), pos: [q.a, q.b] })) : peloPerimetro(d);
   if (!campos.logradouro) { // a rua da frente é o endereço do lote
@@ -116,23 +119,26 @@ export function analisar(d: Doc): Ficha {
     if (v) campos.logradouro = { v, modo: 'deduzido', trecho: frente ? cita(t, frente.a, frente.b) : 'Única rua entre os confrontantes.', pos: frente && [frente.a, frente.b] };
   }
   // "para a referida alameda" é a rua do próprio imóvel; a medida da frente vai junto do nome
-  const rua = campos.logradouro?.v.replace(/,.*$/, ''), fr = lados.find(q => q.lado === 'Frente'), po = l.find(q => q.lado === 'Frente');
-  if (fr && rua && /^(?:referid|mesm|dit|citad|mencionad)[oa]\s/i.test(fr.v)) fr.v = rua;
+  const via = campos.logradouro?.v.replace(/,.*$/, ''), fr = lados.find(q => q.lado === 'Frente'), po = l.find(q => q.lado === 'Frente');
+  if (fr && via && /^(?:referid|mesm|dit|citad|mencionad)[oa]\s/i.test(fr.v)) fr.v = via;
   if (fr && po) { const antes = x.slice(0, po.a), k = [...antes.matchAll(/\bfrente\b/gi)].at(-1), med = k && medidaDaFrente(x, k.index, po.b); if (med) fr.v += ' (' + med + 'm)'; }
   lados.forEach(q => { q.v = q.v[0].toUpperCase() + q.v.slice(1); });
-  return { campos, confrontantes: lados, literal: lerLiteral(t, x, l, !!poligono(d)?.vertices.some(v => v.conf?.trim())) };
+  const sugestoes: Ficha['sugestoes'] = {}, avisos: string[] = [], donos = lerProprietarios(t), sup = lados.filter(q => q.modo === 'deduzido');
+  if (donos.length > 1 && campos.proprietario) { sugestoes.proprietario = { ...campos.proprietario, modo: 'deduzido', trecho: 'Último adquirente citado.' }; delete campos.proprietario; avisos.push('O documento cita ' + donos.length + ' proprietários ou adquirentes em sequência. Confira os registros da matrícula antes de preencher o proprietário.'); }
+  (Object.keys(campos) as CampoImovel[]).forEach(k => { if (campos[k]!.modo === 'deduzido') { sugestoes[k] = campos[k]; delete campos[k]; } });
+  return { campos, confrontantes: lados.filter(q => q.modo !== 'deduzido'), literal: lerLiteral(t, x, l, !!poligono(d)?.vertices.some(v => v.conf?.trim())), sugestoes, sugeridos: sup, avisos };
 }
 
 /** Linhas de confrontantes para revisar: frente, fundos e o jeito que o documento usa (pontos cardeais, lados ou os dois). */
 export function linhasDe(f: Ficha): Confrontante[] {
-  const tem = f.confrontantes.map(c => c.lado), lateral = tem.some(k => /^Lado/.test(k)), cardeal = tem.some(k => CARDEAIS.includes(k)), fam = ['Frente', ...(cardeal || !lateral ? CARDEAIS : []), ...(lateral ? ['Lado direito', 'Lado esquerdo'] : []), 'Fundos'];
+  const tem = [...new Set([...f.confrontantes, ...(f.sugeridos ?? [])].map(c => c.lado))], lateral = tem.some(k => /^Lado/.test(k)), cardeal = tem.some(k => CARDEAIS.includes(k)), fam = ['Frente', ...(cardeal || !lateral ? CARDEAIS : []), ...(lateral ? ['Lado direito', 'Lado esquerdo'] : []), 'Fundos'];
   return [...fam, ...tem.filter(k => !fam.includes(k))].map(lado => ({ lado, texto: f.confrontantes.find(c => c.lado === lado)?.v ?? '' }));
 }
 /** Passa a leitura para o documento. */
 export function preencher(d: Doc, f: Ficha) { d.ficha = f; const x = d.dados; (Object.keys(CAMPOS) as CampoImovel[]).forEach(k => { x[k] = f.campos[k]?.v ?? ''; }); x.confrontantes = linhasDe(f); x.literal = f.literal; x.editado = true; x.conferido = undefined; }
-export function origemDe(d: Doc, k: CampoImovel): Origem { const v = d.dados[k]?.trim(), a = d.ficha?.campos[k]; return !v ? 'ausente' : a && a.v === v ? (a.modo === 'deduzido' ? 'deduzido' : 'lido') : 'manual'; }
-export const origemLado = (d: Doc, c: Confrontante): Origem => { const v = c.texto.trim(), a = d.ficha?.confrontantes.find(q => q.lado === c.lado && q.v === v); return !v ? 'ausente' : a ? (a.modo === 'deduzido' ? 'deduzido' : 'lido') : 'manual'; };
-export const ORIGEM: Record<Origem, string> = { lido: 'Lido no documento', deduzido: 'Deduzido do documento', manual: 'Preenchido na conferência', ausente: 'Não identificado' };
+export function origemDe(d: Doc, k: CampoImovel): Origem { const v = d.dados[k]?.trim(); return !v ? 'ausente' : d.ficha?.campos[k]?.v === v ? 'lido' : d.ficha?.sugestoes?.[k]?.v === v ? 'deduzido' : 'manual'; }
+export const origemLado = (d: Doc, c: Confrontante): Origem => { const v = c.texto.trim(), tem = (l?: Lados[]) => l?.some(q => q.lado === c.lado && q.v === v); return !v ? 'ausente' : tem(d.ficha?.confrontantes) ? 'lido' : tem(d.ficha?.sugeridos) ? 'deduzido' : 'manual'; };
+export const ORIGEM: Record<Origem, string> = { lido: 'Lido no documento', deduzido: 'Sugestão aceita', manual: 'Preenchido na conferência', ausente: 'Não identificado' };
 export const enderecoDe = (x: DadosPlanta) => [x.logradouro, x.bairro, x.cep && 'CEP ' + x.cep].map(s => s?.trim()).filter(Boolean).join(', ');
 export const cepOk = (s: string) => !s || /^\d{5}-?\d{3}$/.test(s.replace(/[.\s]/g, ''));
 /** A pessoa revisou: guarda quem, quando e de onde veio cada dado. O endereço passa a sair na planta e no memorial. */

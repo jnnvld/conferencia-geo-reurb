@@ -19,7 +19,8 @@ test('certidão com frente e fundos: não confunde o endereço do cartório nem 
 });
 test('papel timbrado do cartório e sede de empresa não viram o endereço do imóvel', () => {
   const v = ver('Rua do Cartório, nº 548, Centro, Cidade Exemplo - BA CEP: 40000-111 Contatos: (71) 3000-0000. IMÓVEL: gleba de terra. PROPRIETÁRIA: EMPRESA EXEMPLO LTDA, sediada à Rua da Empresa, nº 273, Jardim Longe, inscrita no CNPJ. VENDEU o imóvel a FULANO DE TAL, brasileiro.');
-  expect(v).toEqual({ proprietario: 'FULANO DE TAL', lados: {} });
+  expect(v).toEqual({ lados: {} }); // dois donos em sequência: fica para a pessoa conferir
+  const f = analisar(doc('PROPRIETÁRIA: EMPRESA EXEMPLO LTDA, inscrita no CNPJ. VENDEU o imóvel a FULANO DE TAL, brasileiro.')); expect(f.sugestoes!.proprietario!.v).toBe('FULANO DE TAL'); expect(f.avisos!.join()).toContain('2 proprietários');
 });
 test('escritura em maiúsculas, com pontos cardeais', () => {
   expect(ver('UM TERRENO SITUADO À AVENIDA BEIRA RIO, S/N, NO BAIRRO DO CENTRO, NESTA CIDADE, LIMITANDO-SE AO NORTE, COM O LOTE 13, MEDINDO 20,00 M; AO SUL, COM A TRAVESSA DO PORTO, MEDINDO 20,00 M; AO LESTE, COM HERDEIROS DE SICRANO DE TAL; E AO OESTE COM TERRAS DA FAZENDA EXEMPLO.')).toMatchObject({ logradouro: 'AVENIDA BEIRA RIO, S/N', bairro: 'CENTRO', lados: { Norte: 'LOTE 13', Sul: 'TRAVESSA DO PORTO', Leste: 'HERDEIROS DE SICRANO DE TAL', Oeste: 'TERRAS DA FAZENDA EXEMPLO' } });
@@ -36,8 +37,8 @@ test('o que não existe no documento não é inventado', () => {
 });
 test('memorial: lado calculado pela posição e rua deduzida', () => {
   const pts = [[0, 0], [10, 0], [10, 20], [0, 20]], nomes = ['Rua Projetada A', 'Lote 02', 'Lote 15', 'Lote 04'], texto = Sample.memorial(pts.map((p, i) => ({ name: 'V' + i, e: 576000 + p[0], n: 8614000 + p[1], conf: nomes[i] })), Sample.CRS24, 3);
-  const d = doc(texto), f = analisar(d); expect(Object.fromEntries(f.confrontantes.map(c => [c.lado, c.v]))).toEqual({ Sul: 'Rua Projetada A', Leste: 'Lote 02', Norte: 'Lote 15', Oeste: 'Lote 04' });
-  expect(f.confrontantes[0].modo).toBe('deduzido'); expect(f.campos.logradouro).toMatchObject({ v: 'Rua Projetada A', modo: 'deduzido' });
+  const d = doc(texto), f = analisar(d); expect(f.confrontantes).toEqual([]); expect(Object.fromEntries(f.sugeridos!.map(c => [c.lado, c.v]))).toEqual({ Sul: 'Rua Projetada A', Leste: 'Lote 02', Norte: 'Lote 15', Oeste: 'Lote 04' });
+  expect(f.campos.logradouro).toBeUndefined(); expect(f.sugestoes!.logradouro!.v).toBe('Rua Projetada A'); preencher(d, f); expect(d.dados.logradouro).toBe(''); expect(d.dados.confrontantes!.every(c => !c.texto)).toBe(true);
 });
 test('palavra incerta do OCR vira dúvida', () => {
   const d = doc(CERTIDAO), a = d.texto.indexOf('48.280-000'); d.ocr = { paginas: 1, conf: 80, imagens: [], soltas: [], palavras: [{ a, b: a + 10, t: '48.280-000', p: 0, box: [0, 0, 9, 9], conf: 41 }] };

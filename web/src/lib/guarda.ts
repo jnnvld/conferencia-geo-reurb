@@ -4,7 +4,7 @@ import { divergente, duvidosa, type Palavra } from './duvidas';
 import { completarDados, novoDoc, type Config, type Doc, type LeituraOcr } from './documento';
 import type { Poligono, Vertice } from '../motor/tipos';
 
-const VALE = 183 * 864e5; // mesmo prazo do histórico, contado do último uso
+const VALE = 183 * 864e5, VALE_ANALISE = 7 * 864e5; // mesmo prazo do histórico, contado do último uso
 /** Parte que não muda depois da leitura; fica separada para não regravar o arquivo a cada correção. */
 interface Pesada { k: string; arquivos: File[]; imagens: Blob[]; tam: number }
 interface Leve { k: string; usuario: string; id: string; em: number; tam: number; versoes: string[]; doc: Omit<Doc, 'arquivos' | 'ocr'> & { ocr: Omit<LeituraOcr, 'imagens'> | null }; cfg: Config }
@@ -19,7 +19,7 @@ const gravados = new WeakSet<Doc>(); let vez: Promise<unknown> = Promise.resolve
 export function guardar(usuario: string, id: string, versoes: string[], d: Doc, cfg: Config): Promise<void> {
   if (!d.arquivos.length && !d.texto.trim()) return Promise.resolve(); // reaberto sem o original: não há o que guardar
   const k = usuario + '|' + id, { arquivos, ocr, ...resto } = d, tam = arquivos.reduce((t, f) => t + f.size, 0) + (ocr?.imagens.reduce((t, b) => t + b.size, 0) ?? 0);
-  const leve: Leve = structuredClone({ k, usuario, id, em: Date.now(), tam, versoes: versoes.slice(-60), doc: { ...resto, ocr: ocr && { paginas: ocr.paginas, conf: ocr.conf, palavras: ocr.palavras, soltas: ocr.soltas } }, cfg }), pesada: Pesada | null = gravados.has(d) ? null : { k, arquivos, imagens: ocr?.imagens ?? [], tam };
+  const leve: Leve = structuredClone({ k, usuario, id, em: Date.now(), tam, versoes: versoes.slice(-60), doc: { ...resto, ocr: ocr && { paginas: ocr.paginas, conf: ocr.conf, palavras: ocr.palavras, soltas: ocr.soltas, outras: ocr.outras } }, cfg }), pesada: Pesada | null = gravados.has(d) ? null : { k, arquivos, imagens: ocr?.imagens ?? [], tam };
   const gravar = () => usar<void>('readwrite', (l, p) => { l.put(leve); if (pesada) p.put(pesada); });
   const f = vez.then(async () => {
     for (let i = 0; ; i++) try { await gravar(); gravados.add(d); return; } catch (e) { const velhas = i < 5 ? (await todas()).filter(x => x.k !== k).sort((a, b) => a.em - b.em).slice(0, 5) : []; if (!velhas.length) throw e; await apagar(velhas.map(x => x.k)); }
@@ -38,7 +38,7 @@ export const esquecer = (id: string) => vez = vez.then(async () => apagar((await
 export const esquecerTudo = async (usuario: string) => { await vez; await apagar((await todas()).filter(x => x.usuario === usuario).map(x => x.k)); };
 export async function ocupado(usuario: string): Promise<{ n: number; bytes: number }> { try { await vez; const l = (await todas()).filter(x => x.usuario === usuario); return { n: l.length, bytes: l.reduce((t, x) => t + x.tam, 0) }; } catch { return { n: 0, bytes: 0 }; } }
 /** Na abertura do site: tira o que passou do prazo. */
-export const limpar = async (agora = Date.now()) => { try { const l = (await todas()).filter(x => agora - x.em > VALE); if (l.length) await apagar(l.map(x => x.k)); } catch { /* sem armazenamento */ } };
+export const limpar = async (agora = Date.now()) => { try { const l = (await todas()).filter(x => agora - x.em > (x.id.startsWith('analise-') ? VALE_ANALISE : VALE)); if (l.length) await apagar(l.map(x => x.k)); } catch { /* sem armazenamento */ } };
 
 type Lido = Vertice & { legPos?: [number, number] };
 const igual = (a?: number | null, b?: number | null) => a != null && b != null && Math.abs(a - b) < 0.0005;

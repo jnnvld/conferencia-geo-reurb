@@ -10,16 +10,17 @@ const LIVRO = PAG(['MATRÍCULA nº 12.345. IMÓVEL: loteamento fictício, com a 
 test('o leitor devolve o contrato combinado: metadata, páginas, indicadores e campos ausentes', () => {
   const r = analisarDocumento(LIVRO, 'Alameda das Estrelas', new Date(contrato.metadata.data_processamento));
   expect(r.metadata).toEqual({ ...contrato.metadata, data_processamento: new Date(contrato.metadata.data_processamento).toISOString() });
-  r.ocorrencias.forEach((o, i) => { const c = contrato.ocorrencias[i]; expect([o.id, o.pagina]).toEqual([c.id, c.pagina]); expect(o.indicadores).toEqual(c.indicadores); expect(o.campos_nao_identificados).toEqual(c.campos_nao_identificados); expect(o.trecho_original).toContain(semPontos(c.trecho_original)); });
+  r.ocorrencias.forEach((o, i) => { const c = contrato.ocorrencias[i]; expect([o.id, o.pagina]).toEqual([c.id, c.pagina]); expect(o.indicadores).toEqual(c.indicadores); expect(o.campos_nao_identificados).toEqual(c.campos_nao_identificados); expect(o.texto_encontrado).toBe(c.texto_encontrado); expect(o.trecho_original).toContain(semPontos(c.trecho_original)); });
 });
 test('lote e quadra trazem o próprio lote, não os vizinhos que o citam', () => {
-  const q = (t: string) => analisarDocumento(LIVRO, t).ocorrencias.map(o => o.indicadores.numero_lote + o.indicadores.quadra!);
-  expect(q('Lote 12')).toEqual(['12C']); expect(q('lote 12 da quadra c')).toEqual(['12C']); expect(q('Quadra D')).toEqual(['04D', '05D']); expect(q('Quadra D, Rua da Lua')).toEqual(['05D']); expect(q('rua da lua')).toEqual(['10A', '13C', '05D']); expect(q('Rua Inexistente')).toEqual([]);
+  const q = (t: string) => analisarDocumento(LIVRO, t).ocorrencias.map(o => o.indicadores.numero_lote + '' + o.indicadores.quadra);
+  expect(q('Lote 12')).toEqual(['12C']); expect(q('lote 12 da quadra c')).toEqual(['12C']); expect(q('Quadra D')).toEqual(['04D', '05D']); expect(q('Quadra D, Rua da Lua')).toEqual(['05D']); expect(q('rua da lua')).toEqual(['nullnull', '10A', '13C', '05D']); expect(q('Rua Inexistente')).toEqual([]);
   expect(partesDe('Alameda das Estrelas, Lote 12, Quadra C').map(p => p.k ?? 'texto')).toEqual(['texto', 'lote', 'quadra']);
 });
 test('título de quadra vale para os lotes abaixo', () => {
-  const r = analisarDocumento(PAG(['QUADRA C - Alameda das Estrelas. Lote 01, com 200,00 m². Lote 02, com 210,00 m². QUADRA D - Rua da Lua. Lote 01, com 180,00 m².']), 'Alameda das Estrelas').ocorrencias;
-  expect(r.map(o => [o.indicadores.numero_lote, o.indicadores.quadra, o.indicadores.logradouro])).toEqual([['01', 'C', 'Alameda das Estrelas'], ['02', 'C', 'Alameda das Estrelas']]); expect(r[0].ficha.campos.quadra!.modo).toBe('deduzido');
+  const t = 'QUADRA C - Com 2 lotes, localizados entre a Alameda das Estrelas, a Rua do Sol e a Quarta Etapa, com as seguintes áreas: lote 01 - 200,00m2; lote 02 - 210,00m2; QUADRA D - Com 1 lote, na Rua da Lua: lote 01 - 180,00m2.', o = analisarDocumento(PAG([t]), 'Alameda das Estrelas').ocorrencias;
+  expect(o).toHaveLength(1); expect(o[0]).toMatchObject({ nLotes: 2, indicadores: { numero_lote: null, quadra: 'C', logradouro: null, confrontantes: { descricao_literal: 'localizados entre a Alameda das Estrelas, a Rua do Sol e a Quarta Etapa' } } }); expect(o[0].ficha.sugestoes!.logradouro!.v).toBe('Alameda das Estrelas');
+  const l = analisarDocumento(PAG([t]), 'Alameda das Estrelas, Lote 02').ocorrencias; expect(l.map(q => [q.indicadores.numero_lote, q.indicadores.quadra])).toEqual([['02', 'C']]);
 });
 test('certidão de um imóvel só é lida inteira, mesmo com o termo em um ponto', () => {
   const r = analisarDocumento(PAG(['MATRÍCULA nº 777. IMÓVEL: Lote 8 da Quadra B, situado na Rua do Mar, nº 5, Bairro Centro.', 'R.01 na matrícula 777: FULANO DE TAL VENDEU a CICRANA DE TAL, brasileira, o Lote 8.']), 'rua do mar').ocorrencias;

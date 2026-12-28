@@ -4,6 +4,7 @@ import { Geo } from '../motor/geo.js';
 import { baixar, erro, nomeArquivo, zip, type Entrada } from '../lib/arquivos';
 import { avaliar, completarDados, poligono, sistema, travas, type Config, type Doc } from '../lib/documento';
 import { CONVERSOES, converter, FORMATOS, gerar, podeGerar, type Arquivo, type Formato, type FormatoConv } from '../lib/exportar';
+import { limparOcr } from '../lib/cacheOcr';
 import { buscar, esquecerTudo, ocupado } from '../lib/guarda';
 import { garantirGrade } from '../lib/grades';
 import { anotar, anotarConv, anotarDoc, aoExcluir, aoMudarFila, enviar, expira, ligar, MESES, reabrirDoc, restaurar, type Dados } from '../lib/historico';
@@ -70,7 +71,7 @@ function NesteAparelho({ eu }: { eu: Perfil }) {
   const [o, setO] = useState<{ n: number; bytes: number } | null>(null), ver = () => void ocupado(eu.id).then(setO); useEffect(ver, [eu.id]);
   if (!o) return null;
   return <details><summary>Originais guardados neste aparelho ({o.n})</summary><p className="hint">O arquivo enviado, o texto e os recortes ficam só neste navegador, para o documento reabrir completo. Não vão para o servidor nem para outros aparelhos. Em computador compartilhado, apague ao terminar; os dados conferidos continuam no histórico.</p>
-    {o.n > 0 && <div className="row"><button onClick={async () => { if (!confirm('Apagar deste aparelho ' + (o.n === 1 ? 'o original guardado' : 'os ' + o.n + ' originais guardados') + '? Os dados conferidos continuam no histórico.')) return; await esquecerTudo(eu.id); ver(); }}>Apagar originais deste aparelho ({F(o.bytes / 1048576, 1)} MB)</button></div>}</details>;
+    {o.n > 0 && <div className="row"><button onClick={async () => { if (!confirm('Apagar deste aparelho ' + (o.n === 1 ? 'o original guardado' : 'os ' + o.n + ' originais guardados') + '? Os dados conferidos continuam no histórico.')) return; await esquecerTudo(eu.id); await limparOcr(true); ver(); }}>Apagar originais deste aparelho ({F(o.bytes / 1048576, 1)} MB)</button></div>}</details>;
 }
 
 function Documento({ c, eu, reabrir, mudou, jaAberto }: { c: Conf; jaAberto?: boolean; eu: Perfil; reabrir: (d: Doc, cfg: Config) => void; mudou: () => void }) {

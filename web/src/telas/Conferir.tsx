@@ -1,4 +1,6 @@
 /* Tela "Conferir documento": enviar, revisar, confirmar o sistema, conferir e exportar. */
+import { AltaPrecisao, podeReler } from './AltaPrecisao';
+import type { Leitura } from '../lib/paginas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Geo } from '../motor/geo.js';
 import { Cad } from '../motor/cad.js';
@@ -61,7 +63,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
 
   const temP = !!p; useEffect(() => { if (temP) { carregarZonas().then(ok => { if (ok) tocar(); }); carregarEnderecos().then(ok => { if (ok) tocar(); }); } }, [temP]); // eslint-disable-line
 
-  const parar = useRef<AbortController | null>(null), lendo = prog != null, mudou = mudouTexto(doc);
+  const [folha, setFolha] = useState(0), parar = useRef<AbortController | null>(null), lendo = prog != null, mudou = mudouTexto(doc);
   /** Pergunta antes de jogar fora correções digitadas na tabela. */
   const segue = (acao: string) => { const n = L?.review.log.filter(x => x.field !== TEXTO).length ?? 0; return !n || confirm(acao + ' descarta ' + n + ' correção(ões) ou decisão(ões) registradas na tabela. Continuar?'); };
   const reler = (a?: number, b?: number, ok = NADA) => { if (!segue('Ler de novo')) return; const e = ler(doc, a, b, cfg.quem); aposLer(doc, e, ok); if (!e) anotarDoc('Leu coordenadas', doc, cfg, a == null ? 'texto da tela' : 'trecho selecionado'); };
@@ -74,12 +76,17 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
   async function receber(files: File[], comOcr = ocr) {
     const semOriginal = !item && !!doc.reaberto && !!L && !doc.texto; if (lendo || (!item && !semOriginal && !segue('Abrir outro documento'))) return; const ac = parar.current = new AbortController(); setProg(0);
     try {
-      const r = await lerArquivos(files, { pages: pag, forceOcr: comOcr, sinal: ac.signal }, (q, m) => { setProg(q); setSt({ t: ac.signal.aborted ? 'Cancelando ao fim desta página…' : m + '…' }); }), m = lerDados(r.text);
-      const d = novoDoc({ arquivo: files.map(f => f.name).join(', '), arquivos: files, texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas } : null, titulo: files[0].name.replace(/\.[^.]+$/, '').toUpperCase() }); Object.assign(d.dados, m);
+      const r = await lerArquivos(files, { pages: pag, forceOcr: comOcr, sinal: ac.signal }, (q, m) => { setProg(q); if (!ac.signal.aborted) setSt({ t: m + '…' }); }), m = lerDados(r.text);
+      const d = novoDoc({ arquivo: files.map(f => f.name).join(', '), arquivos: files, folhas: r.folhas, texto: r.text, extraido: r.text, ocr: r.ocrPages ? { paginas: r.ocrPages, conf: r.confidence, palavras: r.palavras, imagens: r.imagens, soltas: r.soltas, outras: r.outras } : null, titulo: files[0].name.replace(/\.[^.]+$/, '').toUpperCase() }); Object.assign(d.dados, m);
       setOriginal(false); const falhou = ler(d);
       if (semOriginal) { if (juntarOriginal(doc, d)) { copiar(doc, cfg); setSt({ t: 'Original recolocado neste documento. As correções foram mantidas.' }); tocar(); return; } if (!segue('Este arquivo não corresponde ao documento aberto. Abri-lo')) { setSt(NADA); return; } }
       if (falhou) anotar('Leitura sem perímetro', d.arquivo); else anotarDoc('Leu documento', d, cfg, d.arquivo + (r.ocrPages ? ' (OCR)' : '')); aposLer(d, falhou, { t: r.ocrPages ? 'Lido por OCR em ' + r.ocrPages + ' página(s), confiança média de ' + Math.round(r.confidence ?? 0) + '%. Compare os números com o original.' : files.some(ehVetor) ? 'Desenho lido. Os vértices estão na tabela da etapa 2.' : 'Texto extraído do arquivo.' });
     } catch (e) { setSt({ t: erro(e), ruim: true }); } finally { setProg(null); }
+  }
+  /** Página relida em alta precisão: a tabela é refeita com o texto novo. */
+  function trocarPagina(l: Leitura): boolean {
+    if (!segue('Trocar a leitura desta página')) return false; const d = novoDoc({ arquivo: doc.arquivo, arquivos: doc.arquivos, folhas: l.folhas, texto: l.text, extraido: l.text, ocr: { paginas: l.ocrPages, conf: l.conf, palavras: l.palavras, imagens: l.imagens, soltas: l.soltas, outras: l.outras }, titulo: doc.titulo }); Object.assign(d.dados, lerDados(l.text));
+    const falhou = ler(d); if (!falhou) anotarDoc('Leu documento', d, cfg, d.arquivo + ' (alta precisão)'); aposLer(d, falhou, { t: 'Página lida de novo. Compare os números com o original.' }); return true;
   }
   function trecho() { const t = txt.current; if (!t || t.selectionEnd - t.selectionStart < 40) { setSt({ t: 'Selecione no texto o trecho com a descrição do perímetro.', ruim: true }); return; } reler(t.selectionStart, t.selectionEnd, { t: 'Lido só o trecho selecionado.' }); }
   function exemplo() { if (!item && !segue('Abrir o exemplo')) return; const d = novoDoc({ arquivo: 'exemplo fictício', texto: Sample.memorial(Sample.LOTE, Sample.CRS24, 3), titulo: 'LOTE EXEMPLO' }); setOriginal(false); aposLer(d, ler(d), { t: 'Exemplo com dados fictícios.' }); }
@@ -118,13 +125,14 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
         <h2>1. Enviar</h2>
         <Soltar varios aceita={DOCS} titulo="Escolha ou solte a certidão ou o memorial" ajuda="PDF, foto, Word, planilha, KML, KMZ, XML, DXF, Shapefile, GeoJSON, TXT ou CSV. Ou cole o texto abaixo." receber={f => receber(f)} />
         <div className="row"><label className="field grow">Páginas do PDF <input value={pag} placeholder="todas, ou 2-4, 7" onChange={e => setPag(e.target.value)} /></label><Marca v={ocr} set={setOcr}>Ler como imagem (OCR)</Marca></div>
-        <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => { parar.current?.abort(); setSt({ t: 'Cancelando ao fim desta página…' }); }}>Cancelar</button></div>}
+        <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => parar.current?.abort()}>Cancelar</button></div>}
         {!p && !lendo && !doc.ocr && doc.arquivos.some(f => /\.pdf$/i.test(f.name)) && <div className="row"><button className="primary" onClick={() => { setOcr(true); receber(doc.arquivos, true); }}>Ler de novo como imagem (OCR)</button></div>}
         <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(temOriginal)} onClick={() => setOriginal(true)}>Original</button></div>
         <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { const antes = L?.review.table; mudarTexto(doc, e.target.value); if (antes !== L?.review.table) tocar(); else digitou(n => n + 1); }} />
         {doc.reaberto && <p className="hint">{doc.texto ? 'Aberto pelo histórico. O original e os recortes foram recuperados deste aparelho.' : 'Aberto pelo histórico. O original não está neste aparelho. Envie o mesmo arquivo aqui em cima: ele volta a aparecer e as suas correções são mantidas.'}</p>}
         {mudou && <p className="hint need" role="status">O texto mudou depois da leitura e a tabela ainda é a anterior. Use Ler coordenadas para atualizar.</p>}
         {original && <Original arquivos={doc.arquivos} />}
+        {!lendo && !doc.reaberto && podeReler(doc) && <AltaPrecisao doc={doc} folha={Math.min(folha, doc.folhas!.length - 1)} setFolha={setFolha} aplicar={trocarPagina} />}
         <div className="row"><button className="primary" disabled={lendo} onClick={() => reler()}>Ler coordenadas</button><button disabled={lendo} onClick={trecho}>Ler só o trecho selecionado</button><button className="link" disabled={lendo} onClick={exemplo}>Usar exemplo</button></div>
       </section>
 

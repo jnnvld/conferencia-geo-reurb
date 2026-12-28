@@ -10,7 +10,7 @@ import { Icone } from './pecas';
 const EXEMPLO: Record<Indicador, string> = { tudo: 'Rua, matrícula, nome…', rua: 'Rua das Palmeiras', matricula: '12.345', lote: '12', quadra: '05', nome: 'Nome da pessoa ou empresa' }, MAX = 200;
 export function Localizar({ doc, termo }: { doc: Doc; termo: string }) {
   const [ind, setInd] = useState<Indicador>('tudo'), [q, setQ] = useState(termo), [sel, setSel] = useState(0), [folha, setFolha] = useState(0), [grupo, setGrupo] = useState<Grupo | null>(null), [copiado, setCopiado] = useState<{ i: number; ok: boolean } | null>(null);
-  const folhas = doc.folhas ?? [], T = useMemo(() => termos(doc.texto), [doc]), busca = useDeferredValue(q.trim()), grupos = useMemo(() => indicios(doc.texto, folhas), [doc]), r = useMemo(() => (grupo ? { achados: grupos.find(g => g.k === grupo)!.achados, semRotulo: false } : achar(doc.texto, T, folhas, busca, ind, doc.ocr?.palavras)), [doc, T, busca, ind, grupo, grupos]);
+  const folhas = doc.folhas ?? [], T = useMemo(() => termos(doc.texto), [doc]), busca = useDeferredValue(q.trim()), grupos = useMemo(() => indicios(doc.texto, folhas), [doc]), r = useMemo(() => (grupo ? { achados: grupos.find(g => g.k === grupo)!.achados, semRotulo: false } : achar(doc.texto, T, folhas, busca, ind, doc.ocr?.palavras, doc.ocr?.outras)), [doc, T, busca, ind, grupo, grupos]);
   const ir = (i: number) => { const n = r.achados.length; if (!n) return; const k = (i + n) % n; setSel(k); setFolha(r.achados[k].folha); };
   useEffect(() => { if (!copiado) return; const t = setTimeout(() => setCopiado(null), 2000); return () => clearTimeout(t); }, [copiado]);
   /** -1: todos em um texto só. Quem busca copia os trechos; nos indicadores, os valores. */
