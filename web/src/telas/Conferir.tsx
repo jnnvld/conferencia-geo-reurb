@@ -26,7 +26,7 @@ import { Desenho, formas, type Forma } from './Desenho';
 import { Local } from './Local';
 import { carregarEnderecos, CIDADE, localizar } from '../lib/endereco';
 import { Mapa, type DadosMapa, type QualMapa } from './Mapa';
-import { Baixar, DOCS, Entrada, Icone, Marca, OpcoesMalha, Sistema, Soltar, Status, type Msg } from './pecas';
+import { Espera, Baixar, DOCS, Entrada, Icone, Marca, OpcoesMalha, Sistema, Soltar, Status, type Msg } from './pecas';
 
 const F = Geo.fmt, NADA: Msg = { t: '' };
 /** Só PDF e imagem têm o que mostrar; os demais aparecem no texto e no desenho. */
@@ -125,7 +125,7 @@ export function Conferir({ doc, versao, tocar, cfg, setCfg, novo, item, mapa, li
         <h2>1. Enviar</h2>
         <Soltar varios aceita={DOCS} titulo="Escolha ou solte a certidão ou o memorial" ajuda="PDF, foto, Word, planilha, KML, KMZ, XML, DXF, Shapefile, GeoJSON, TXT ou CSV. Ou cole o texto abaixo." receber={f => receber(f)} />
         <div className="row"><label className="field grow">Páginas do PDF <input value={pag} placeholder="todas, ou 2-4, 7" onChange={e => setPag(e.target.value)} /></label><Marca v={ocr} set={setOcr}>Ler como imagem (OCR)</Marca></div>
-        <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => parar.current?.abort()}>Cancelar</button></div>}
+        <Status m={st} />{prog != null && <div className="lendo"><progress max={1} value={prog} aria-label="Andamento da leitura" /><button onClick={() => parar.current?.abort()}>Cancelar</button></div>}{prog != null && <Espera />}
         {!p && !lendo && !doc.ocr && doc.arquivos.some(f => /\.pdf$/i.test(f.name)) && <div className="row"><button className="primary" onClick={() => { setOcr(true); receber(doc.arquivos, true); }}>Ler de novo como imagem (OCR)</button></div>}
         <div className="seg" role="group" aria-label="Visualização do documento"><button aria-pressed={!original} onClick={() => setOriginal(false)}>Texto lido</button><button aria-pressed={original} disabled={!doc.arquivos.some(temOriginal)} onClick={() => setOriginal(true)}>Original</button></div>
         <textarea ref={txt} hidden={original} spellCheck={false} aria-label="Texto do documento" placeholder="Cole aqui o texto do memorial, ou uma tabela com cabeçalho: vertice;E;N;azimute;distancia;confrontante" value={doc.texto} readOnly={lendo} onChange={e => { const antes = L?.review.table; mudarTexto(doc, e.target.value); if (antes !== L?.review.table) tocar(); else digitou(n => n + 1); }} />

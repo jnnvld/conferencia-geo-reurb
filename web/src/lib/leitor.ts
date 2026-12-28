@@ -1,4 +1,5 @@
 /* Arquivos -> texto, tudo no navegador. PDF com texto é lido direto; digitalizado e imagem passam por OCR. */
+import { acordar } from './acordado';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { Worker as OcrWorker } from 'tesseract.js';
 import { adaptar, inclinacao, tirarLinhas, tratar } from './imagem';
@@ -134,7 +135,7 @@ export async function verPdf(file: File, pagina: (b: Blob, n: number, total: num
     const pdf = await tarefa.promise;
     for (let n = 1; n <= pdf.numPages && !sinal.aborted; n++) {
       const page = await pdf.getPage(n), b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1600 / b.width) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-      await page.render({ canvas: c, viewport: vp }).promise; page.cleanup(); const im = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', 0.85)); if (im && !sinal.aborted) pagina(im, n, pdf.numPages);
+      await pintar(page, c, vp); page.cleanup(); const im = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', 0.85)); if (im && !sinal.aborted) pagina(im, n, pdf.numPages);
     }
   } finally { await tarefa.destroy(); }
 }
@@ -143,7 +144,7 @@ export async function abrirPdf(file: File) {
   const lib = await abrirLib(), tarefa = abrir(lib, await file.arrayBuffer()), pdf = await tarefa.promise;
   return { fechar: () => void tarefa.destroy(), async pagina(n: number): Promise<{ img: Blob; caixas: (a: number, b: number) => Caixa[] }> {
     const page = await pdf.getPage(n), v = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(3, 1600 / v.width) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-    await page.render({ canvas: c, viewport: vp }).promise; const { itens } = await textoDaPagina(page); page.cleanup(); const x = c.getContext('2d')!, img = await new Promise<Blob>((ok, er) => c.toBlob(b => (b ? ok(b) : er(new Error('Não foi possível mostrar a página.'))), 'image/jpeg', 0.85));
+    await pintar(page, c, vp); const { itens } = await textoDaPagina(page); page.cleanup(); const x = c.getContext('2d')!, img = await new Promise<Blob>((ok, er) => c.toBlob(b => (b ? ok(b) : er(new Error('Não foi possível mostrar a página.'))), 'image/jpeg', 0.85));
     return { img, caixas: (a, b) => itens.filter(i => i.b > a && i.a < b).map(i => { // o PDF informa a largura do pedaço inteiro; dentro dele, a posição segue a largura das letras
       x.font = '20px Arial, sans-serif'; const L = (n: number) => x.measureText(i.s.slice(0, Math.max(0, n))).width / (x.measureText(i.s).width || 1) * i.w, k0 = L(a - i.a), k1 = L(b - i.a), r = Math.hypot(i.m[0], i.m[1]) || 1, u = [i.m[0] / r, i.m[1] / r], p = ([k, h]: number[]) => vp.convertToViewportPoint(i.m[4] + u[0] * k - u[1] * h, i.m[5] + u[1] * k + u[0] * h), l = [[k0, -.25 * i.h], [k1, -.25 * i.h], [k0, i.h], [k1, i.h]].map(p);
       return [Math.min(...l.map(z => z[0])), Math.min(...l.map(z => z[1])), Math.max(...l.map(z => z[0])), Math.max(...l.map(z => z[1]))] as Caixa; }) };
@@ -163,10 +164,16 @@ async function digitalizada(page: PDFPageProxy, OPS: Record<string, number>): Pr
   }
   return l.fnArray.some(q => imagens.includes(q)) || l.fnArray.filter(q => q === OPS.constructPath).length > 200 ? 'desenho' : false;
 }
+/** O PDF.js desenha no ritmo da animação da tela, que o navegador suspende com a aba escondida ou a tela bloqueada: a leitura parava ali. Aqui o desenho segue por mensagens, que continuam correndo. */
+async function pintar(page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: ReturnType<PDFPageProxy['getViewport']>) {
+  const t = page.render({ canvas, viewport }), dentro = (t as unknown as { _internalRenderTask?: { _useRequestAnimationFrame?: boolean } })._internalRenderTask, ch = new MessageChannel(), fila: (() => void)[] = [];
+  if (dentro) dentro._useRequestAnimationFrame = false; ch.port1.onmessage = () => fila.shift()?.(); t.onContinue = (segue: () => void) => { fila.push(segue); ch.port2.postMessage(0); };
+  try { await t.promise; } finally { ch.port1.close(); }
+}
 const LADO_MAX = 16e6;
 async function desenharPagina(page: PDFPageProxy) {
   const b = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(4, 2500 / Math.min(b.width, b.height), Math.sqrt(LADO_MAX / (b.width * b.height))) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; // cerca de 300 pontos por polegada em A4
-  await page.render({ canvas: c, viewport: vp }).promise; await apagarCarimbo(page, vp, c); return c;
+  await pintar(page, c, vp); await apagarCarimbo(page, vp, c); return c;
 }
 const abrirOuDizer = (t: ReturnType<typeof abrir>) => t.promise.catch(e => { throw new Error(e?.name === 'PasswordException' ? 'O PDF tem senha. Remova a senha e tente de novo.' : 'Não foi possível abrir o PDF: ' + (e?.message || e)); });
 /** Texto digital com fonte sem tabela de letras sai como símbolos: não serve, a página vai para o OCR. */
@@ -212,11 +219,11 @@ async function textoDoDesenho(f: File, todos: File[]): Promise<string> {
 let fila: Promise<unknown> = Promise.resolve();
 /** Uma leitura por vez: o OCR usa muita memória. */
 export function lerArquivos(files: File[], o: Opcoes, aviso: Aviso): Promise<Lido> {
-  const p = fila.then(async () => {
+  const p = fila.then(async () => { const vivo = acordar(); let certo = false; try {
     const out: Parte[] = [], anexos = files.filter(ehAnexo); if (anexos.length && !files.some(f => /\.shp$/i.test(f.name))) throw new Error('O arquivo ' + anexos[0].name + ' só acompanha o Shapefile. Envie também o .shp, ou o ZIP com todos.');
     const todos = files; files = files.filter(f => !ehAnexo(f));
     for (let i = 0; i < files.length; i++) {
-      seguir(o); const f = files[i], rep: Aviso = (q, m) => aviso((i + q) / files.length, m); let r: Parte;
+      seguir(o); const f = files[i], rep: Aviso = (q, m) => { vivo.anda((i + q) / files.length); aviso((i + q) / files.length, m); }; let r: Parte;
       if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') r = await lerPdf(f, o, rep);
       else if (ehEscritorio(f.name)) { rep(0.2, 'Lendo ' + f.name); r = soTexto(await lerEscritorio(f)); }
       else if (/\.dwg$/i.test(f.name)) throw new Error('Este arquivo é um DWG. Abra no CAD, use "Salvar como" e escolha DXF; depois envie o DXF.');
@@ -226,7 +233,7 @@ export function lerArquivos(files: File[], o: Opcoes, aviso: Aviso): Promise<Lid
       else throw new Error('Formato não aceito: ' + f.name + '. São lidos PDF, imagens, Word, planilhas, TXT, CSV, KML, KMZ, XML, DXF, GeoJSON, GPX e Shapefile.');
       out.push({ ...r, folhas: r.folhas.map(z => ({ ...z, f: i })) });
     }
-    seguir(o); const s = somar(out); return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };
-  });
+    seguir(o); const s = somar(out); certo = true; return { ...s, confidence: s.ocrPages ? s.conf / s.ocrPages : null };
+  } finally { vivo.fim(certo); } });
   fila = p.catch(() => {}); return p.catch(e => { throw /out of memory|allocation failed|array buffer|invalid array length|getImageData/i.test(String(e?.message)) ? new Error('Faltou memória neste aparelho. Feche outras abas ou leia menos páginas por vez, usando o intervalo de páginas.') : e; });
 }

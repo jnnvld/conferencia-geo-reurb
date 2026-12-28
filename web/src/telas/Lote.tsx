@@ -7,7 +7,7 @@ import { FORMATOS } from '../lib/exportar';
 import { anotarDoc } from '../lib/historico';
 import { carregarZonas } from '../lib/zonas';
 import { montarLote, situacoes, type ItemLote, type Situacao } from '../lib/lote';
-import { Baixar, DOCS, Entrada, Marca, OpcoesDatum, OpcoesMalha, Soltar, Status, type Msg } from './pecas';
+import { Espera, Baixar, DOCS, Entrada, Marca, OpcoesDatum, OpcoesMalha, Soltar, Status, type Msg } from './pecas';
 
 const FUSO = ['18S', '19S', '20S', '21S', '22S', '23S', '24S', '25S', '19N', '20N', '21N', '22N'];
 interface Props { itens: ItemLote[]; cfg: Config; setCfg: (c: Config) => void; tocar: () => void; adicionar: (f: File[]) => void; retirar: (i: ItemLote) => void; abrir: (i: ItemLote) => void; ocupado: boolean; aviso: string; ocr: boolean; setOcr: (v: boolean) => void }
@@ -33,7 +33,7 @@ export function Lote({ itens, cfg, setCfg, tocar, adicionar, retirar, abrir, ocu
     <h2>Vários arquivos de uma vez</h2>
     <Soltar varios aceita={DOCS} titulo="Escolha ou solte os documentos" ajuda="PDF, foto, Word, planilha, KML, KMZ, XML, DXF ou Shapefile. Um arquivo por imóvel. Se o documento tem várias páginas em imagens separadas, junte-as em um PDF antes." receber={f => { setM({ t: '' }); adicionar(f); }} />
     <Marca v={ocr} set={setOcr}>Ler tudo como imagem (OCR)</Marca>
-    <Status m={ocupado || !m.t ? { t: aviso } : m} />
+    <Status m={ocupado || !m.t ? { t: aviso } : m} />{ocupado && <Espera />}
     {S.length > 0 && <>
       <p>{S.length} documento(s): {n('pronto')} pronto(s), {n('pendente')} com inconsistências, {n('revisar')} aguardando sua decisão{n('bloqueado') ? ', ' + n('bloqueado') + ' sem dados para desenhar' : ''}{n('erro') ? ', ' + n('erro') + ' com erro' : ''}. {vao} vão para o ZIP.</p>
       <p className="hint">Abra em Conferir para revisar e corrigir, ou gere como está. As inconsistências não impedem: cada pasta do ZIP leva o relatório em PDF, Word e Excel.</p>

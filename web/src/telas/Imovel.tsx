@@ -16,7 +16,7 @@ import { Formatos, Formulario, ListaOcorrencias, PainelEnvio, Resumo, tamanho, T
 import { AltaPrecisao, podeReler } from './AltaPrecisao';
 import { Localizar } from './Localizar';
 import { Pagina } from './Pagina';
-import { Baixar, DOCS, Icone, Marca, Soltar, Status, type Msg } from './pecas';
+import { Baixar, DOCS, Espera, Icone, Marca, Soltar, Status, type Msg } from './pecas';
 
 const NADA: Msg = { t: '' }, LIMITE = 50 * 1024 * 1024;
 /** Confere a extensão, o tamanho e o começo do arquivo: um arquivo renomeado não passa. Devolve o motivo da recusa. */
@@ -88,7 +88,7 @@ export function Imovel({ eu, seguir }: { eu: Perfil; /** Leva o documento confir
   return <div className="imovel">
     <div className="ola"><div><h2>Dados do imóvel</h2><p>Leitura dirigida de matrículas, escrituras, contratos e memoriais, com conferência antes da geração dos arquivos.</p></div>{!prog && <div className="botoes"><button className="link" onClick={() => void limparLocal()}>Limpar dados locais</button>{doc && <button onClick={descartar}>Descartar documento</button>}</div>}</div>
     {doc && !prog && <div className="seg vistas" role="group" aria-label="O que fazer com o documento">{([['analise', 'Análise'], ['localizar', 'Localizar no documento']] as const).map(([k, t]) => <button key={k} aria-pressed={vista === k} onClick={() => setVista(k)}>{t}</button>)}</div>}
-    {prog ? <div className="bloco enviando" role="status"><Icone d="ficha" /><div><strong>{prog.f.map(f => f.name).join(', ')}</strong><small>{tamanho(prog.f.reduce((t, f) => t + f.size, 0))} · {prog.t}…{falta(prog.p)}</small><progress max={1} value={prog.p} aria-label="Andamento da leitura" /></div><b>{Math.round(prog.p * 100)}%</b><button onClick={() => parar.current?.abort()}>Cancelar</button></div>
+    {prog ? <div className="bloco enviando" role="status"><Icone d="ficha" /><div><strong>{prog.f.map(f => f.name).join(', ')}</strong><small>{tamanho(prog.f.reduce((t, f) => t + f.size, 0))} · {prog.t}…{falta(prog.p)}</small><progress max={1} value={prog.p} aria-label="Andamento da leitura" /><Espera /></div><b>{Math.round(prog.p * 100)}%</b><button onClick={() => parar.current?.abort()}>Cancelar</button></div>
       : (!doc || vista === 'analise') && <PainelEnvio fila={fila} setFila={setFila} escolher={f => void conferir(f)} negados={negados} termo={termo} setTermo={setTermo} temDoc={!!doc} analisar={inteiro => { if (inteiro) setTermo(''); void analisar(inteiro ? '' : termo); }} op={op} setOp={setOp} />}
     {(!atual || !!prog) && <Status m={m} />}
     {doc && !prog && vista === 'localizar' && <Localizar key={doc.arquivo + doc.texto.length} doc={doc} termo={partesDe(termo)[0]?.s ?? ''} />}

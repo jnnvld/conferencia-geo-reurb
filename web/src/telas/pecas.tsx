@@ -61,3 +61,6 @@ export function Sistema({ crs, mudar }: { crs: Crs; mudar: (c: Partial<Crs>) => 
   </div>;
 }
 export const OpcoesMalha = () => <><option value="cross">Cruzes</option><option value="lines">Linhas</option><option value="none">Sem malha</option></>;
+
+/** O que a pessoa pode fazer enquanto uma leitura longa corre. */
+export const Espera = () => <p className="hint espera">{matchMedia('(pointer:coarse)').matches ? 'Deixe esta tela aberta até terminar: celular e tablet pausam o navegador em segundo plano. Se pausar, a leitura continua quando você voltar.' : 'Você pode usar outra aba ou bloquear a tela. Se o computador suspender (modo de sono), a leitura pausa e continua quando ele voltar.'}</p>;
