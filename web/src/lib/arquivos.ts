@@ -50,3 +50,8 @@ export function decodificar(b: ArrayBuffer | Uint8Array<ArrayBuffer>): string {
   if (/^\s*<\?xml[^>]*encoding\s*=\s*["'](?:iso-8859-1|windows-1252|latin-?1)["']/i.test(new TextDecoder('latin1').decode(u.subarray(0, 200)))) return new TextDecoder('windows-1252').decode(u);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(u); } catch { return new TextDecoder('windows-1252').decode(u); }
 }
+/** Copia para a área de transferência; em navegador que recusa, usa o modo antigo. */
+export async function copiarTexto(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* sem permissão */ }
+  const a = document.createElement('textarea'), foco = document.activeElement as HTMLElement | null; a.value = t; a.readOnly = true; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* não dá */ } a.remove(); foco?.focus(); return ok;
+}
