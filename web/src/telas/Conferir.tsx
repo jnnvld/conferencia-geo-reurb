@@ -231,7 +231,7 @@ function Linha({ v, duv, i, res, marcada, focar, gravar, apagar }: { v: Vertice;
   </tr>;
 }
 
-function Original({ arquivos }: { arquivos: File[] }) {
+export function Original({ arquivos }: { arquivos: File[] }) {
   const [imgs, setImgs] = useState<{ u: string; n: string }[]>([]), [m, setM] = useState<Msg>(NADA), [perto, setPerto] = useState(false);
   useEffect(() => {
     const ac = new AbortController(), urls: string[] = [], por = (b: Blob, n: string) => { const u = URL.createObjectURL(b); urls.push(u); setImgs(l => [...l, { u, n }]); }; setImgs([]); setM({ t: 'Abrindo o original…' });
@@ -241,7 +241,7 @@ function Original({ arquivos }: { arquivos: File[] }) {
     })().catch(e => { if (!ac.signal.aborted) setM({ t: 'Não foi possível mostrar o original: ' + erro(e), ruim: true }); });
     return () => { ac.abort(); urls.forEach(u => URL.revokeObjectURL(u)); };
   }, [arquivos]);
-  return <><div className="row"><button aria-pressed={perto} onClick={() => setPerto(!perto)}>{perto ? 'Ajustar à largura' : 'Ampliar'}</button><Status m={m} /></div><div id="original" className={perto ? 'perto' : ''} tabIndex={0} aria-label="Documento original">{imgs.map(x => <img key={x.u} src={x.u} alt={'Original: ' + x.n} />)}</div></>;
+  return <><div className="row"><button aria-pressed={perto} onClick={() => setPerto(!perto)}>{perto ? 'Ajustar à largura' : 'Ampliar'}</button><Status m={m} /></div><div className={'original' + (perto ? ' perto' : '')} tabIndex={0} aria-label="Documento original">{imgs.map(x => <img key={x.u} src={x.u} alt={'Original: ' + x.n} />)}</div></>;
 }
 
 function EtapaSistema({ doc, tocar, confirmou }: { doc: Doc; tocar: () => void; confirmou: () => void }) {

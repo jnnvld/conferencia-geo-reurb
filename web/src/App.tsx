@@ -13,6 +13,7 @@ import { Entrar } from './telas/Entrar';
 import { guardarMapa, mapaGuardado, type QualMapa } from './telas/Mapa';
 import { MarcaTopo } from './telas/Marca';
 import { Avatar, MeusDados } from './telas/MeusDados';
+import { Imovel } from './telas/Imovel';
 import { Inicio } from './telas/Inicio';
 import { Historico, type Inicial } from './telas/Historico';
 import { Usuarios } from './telas/Usuarios';
@@ -24,9 +25,9 @@ import { usarLogo } from './lib/papel';
 import { transicao } from './lib/movimento';
 import { guardarTema, seguirAparelho, temaInicial, usarTema, type Tema } from './lib/tema';
 
-type Aba = 'inicio' | 'conferir' | 'lote' | 'kml' | 'historico' | 'usuarios';
-const ABAS: [Aba, string][] = [['inicio', 'Início'], ['conferir', 'Conferir documento'], ['lote', 'Vários arquivos'], ['kml', 'Converter arquivos'], ['historico', 'Histórico']];
-const ICONE = { inicio: 'casa', conferir: 'conferir', lote: 'lote', kml: 'converter', historico: 'historico', usuarios: 'usuarios' } as const;
+type Aba = 'inicio' | 'dados' | 'conferir' | 'lote' | 'kml' | 'historico' | 'usuarios';
+const ABAS: [Aba, string][] = [['inicio', 'Início'], ['dados', 'Dados do imóvel'], ['conferir', 'Conferir documento'], ['lote', 'Vários arquivos'], ['kml', 'Converter arquivos'], ['historico', 'Histórico']];
+const ICONE = { inicio: 'casa', dados: 'ficha', conferir: 'conferir', lote: 'lote', kml: 'converter', historico: 'historico', usuarios: 'usuarios' } as const;
 let proximo = 1;
 usarTema(temaInicial()); // antes de desenhar, para não piscar
 
@@ -82,13 +83,15 @@ function Site({ eu }: { eu: Perfil }) {
     if (docs.current().some(d => d.leitura && !d.reaberto && (d.leitura.review.log.length || d.leitura.review.table)) && !confirm('Sair fecha os documentos abertos. O que você já fez está no histórico. Sair?')) return;
     anotar('Saiu'); await Promise.race([enviar(), new Promise(r => setTimeout(r, 3000))]); sair();
   }
+  /** Documento vindo da aba Dados do imóvel, já com os dados confirmados. */
+  function seguir(d: Doc) { if (avulso.leitura?.review.log.length && !avulso.reaberto && !confirm('Seguir com este documento fecha o que está na aba Conferir. O que você já fez nele está no histórico. Continuar?')) return false; setAberto(null); setAvulso(d); setAba('conferir'); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('resultado')?.scrollIntoView({ block: 'start' }))); return true; }
   function reabrir(d: Doc, c: Config) { if (avulso.leitura?.review.log.length && !avulso.reaberto && !confirm('Abrir do histórico fecha o documento que está na aba Conferir. Continuar?')) return; setAberto(null); setAvulso(d); setCfg({ ...c, quem: eu.nome }); setAba('conferir'); }
 
   return <>
     <header className="top">
       <h1><button onClick={inicio} aria-label="Conferência Geo REURB: voltar ao início" title="Voltar ao início"><MarcaTopo /></button></h1>
       <nav role="tablist" aria-label="Ferramentas" onKeyDown={teclas}>
-        {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-label={t} aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => { setInicial(null); setAba(id); }}><Icone d={ICONE[id]} /><span className="longo">{t}</span><span className="curto">{id === 'lote' ? 'Em lote' : t.replace(/ (documento|arquivos)$/, '')}</span></button>)}
+        {abas.map(([id, t]) => <button key={id} id={'aba-' + id} role="tab" aria-label={t} aria-selected={aba === id} aria-controls={'tela-' + id} tabIndex={aba === id ? 0 : -1} onClick={() => { setInicial(null); setAba(id); }}><Icone d={ICONE[id]} /><span className="longo">{t}</span><span className="curto">{id === 'lote' ? 'Em lote' : id === 'dados' ? 'Dados' : t.replace(/ (documento|arquivos)$/, '')}</span></button>)}
       </nav>
       <div className="conta"><button className="eu" onClick={() => setDados(true)} aria-label="Meus dados" title="Meus dados"><Avatar nome={eu.nome} foto={eu.foto} /></button><p className="lema">{eu.nome}<small role="status" className={fila ? 'fila' : undefined}>{fila > 0 ? fila + ' registro(s) a enviar' : admin ? 'Administrador' : 'Usuário'}</small></p>
         <button className="tema" onClick={trocarTema} aria-label={tema === 'claro' ? 'Modo noturno' : 'Modo claro'} title={tema === 'claro' ? 'Modo noturno' : 'Modo claro'}><Icone key={tema} d={tema === 'claro' ? 'lua' : 'sol'} /></button>
@@ -97,6 +100,9 @@ function Site({ eu }: { eu: Perfil }) {
     {dados && <MeusDados de={eu} eu={eu} fechar={() => setDados(false)} />}
     <main id="tela-inicio" role="tabpanel" aria-labelledby="aba-inicio" hidden={aba !== 'inicio'} className="batch">
       {aba === 'inicio' && <Protecao><Inicio eu={eu} reabrir={reabrir} irPara={setAba} receber={f => { setChegou(f); setAba('conferir'); window.scrollTo(0, 0); }} verHistorico={i => { setInicial(i); setAba('historico'); window.scrollTo(0, 0); }} /></Protecao>}
+    </main>
+    <main id="tela-dados" role="tabpanel" aria-labelledby="aba-dados" hidden={aba !== 'dados'} className="batch">
+      <Protecao><Imovel eu={eu} seguir={seguir} /></Protecao>
     </main>
     <main id="tela-conferir" role="tabpanel" aria-labelledby="aba-conferir" hidden={aba !== 'conferir'}>
       <Protecao><Conferir key={aberto?.id ?? 0} doc={doc} versao={versao} tocar={tocar} cfg={cfg} setCfg={setCfg} mapa={mapa} ligarMapa={setMapa} visivel={aba === 'conferir'} chegou={chegou} pegou={() => setChegou(null)}

@@ -1,4 +1,5 @@
 /* Relatório de inconsistências: um só conteúdo para a tela, Word, Excel e PDF. Sem interface. */
+import { linhasConferidas } from './imovel';
 import { Geo } from '../motor/geo.js';
 import { Conf } from '../motor/conferencia.js';
 import { textWidth, writePDF } from '../motor/pdf.js';
@@ -38,6 +39,7 @@ export function montarRelatorio(d: Doc, polys: Polys, quando = new Date()): Rela
   const secoes: Secao[] = [
     { titulo: 'Inconsistências identificadas', aba: 'Inconsistências', cab: ['Nº', 'Inconsistência', 'Fundamento', 'Gravidade', 'Providência sugerida'], larg: [4, 46, 22, 9, 26], linhas: inc.map((f, i) => [[i + 1, 0], f.what, f.basis, f.sev, f.action]), vazio: 'Nenhuma inconsistência identificada.' },
     { titulo: 'Documento e cálculo', aba: 'Documento e cálculo', cab: ['Item', 'No documento', 'Calculado', 'Diferença', 'Situação'], larg: [30, 20, 18, 16, 26], linhas: med, vazio: '' },
+    ...(x.conferido ? [{ titulo: 'Dados do imóvel conferidos no documento', aba: 'Dados do imóvel', cab: ['Campo', 'Informação', 'Origem'], larg: [26, 56, 28], linhas: linhasConferidas(x), vazio: '' }] : []),
     ...(obs.length ? [{ titulo: 'Observações', aba: 'Observações', cab: ['Nº', 'Observação', 'Fundamento', 'Providência sugerida'], larg: [4, 52, 24, 27], linhas: obs.map((f, i): Celula[] => [[i + 1, 0], f.what, f.basis, f.action]), vazio: '' }] : []),
     ...(dv.length ? [{ titulo: 'Dúvidas da leitura por OCR', aba: 'Dúvidas do OCR', cab: ['Vértice', 'Campo', 'Lido', 'Segunda leitura'], larg: [16, 16, 24, 24], linhas: dv, vazio: '' }] : []),
     { titulo: 'Correções manuais', aba: 'Correções', cab: ['Data', 'Quem', 'Vértice', 'Campo', 'Valor lido', 'Valor corrigido', 'Origem'], larg: [16, 16, 12, 14, 18, 18, 24], linhas: v.log.map(l => [l.when, l.who || 'não informado', l.vertex, l.field, l.read, l.value, l.source]), vazio: 'Nenhum valor foi alterado.' },
@@ -93,7 +95,7 @@ export function relatorioXlsx(r: Relatorio): Entrada[] {
 }
 
 /* PDF: A4 deitado, com o cabeçalho das tabelas repetido em cada página */
-function quebrar(s: string, h: number, w: number, b = false): string[] {
+export function quebrar(s: string, h: number, w: number, b = false): string[] {
   const out: string[] = []; let l = '';
   for (let p of s.split(/\s+/)) {
     if (l && textWidth(l + ' ' + p, h, b) <= w) { l += ' ' + p; continue; } if (l) out.push(l); l = '';

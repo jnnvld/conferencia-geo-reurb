@@ -14,7 +14,7 @@ const LIMITE = 1000, CARTOES: [Filtro, 'certo' | 'conferir' | 'alerta' | 'relogi
 const nome = (c: Resumo) => c.imovel || c.titulo || c.arquivo, tom = (s: string) => s === 'Convertida' ? '' : s === 'Conferida' || s === 'Como está' ? ' ok' : ' al';
 interface Alguem { id: string; nome: string; foto?: string; docs: number; em: string }
 
-export function Inicio({ eu, receber, irPara, verHistorico, reabrir }: { eu: Perfil; receber: (f: File[]) => void; irPara: (a: 'lote' | 'kml') => void; verHistorico: (i: Inicial) => void; reabrir: (d: Doc, c: Config) => void }) {
+export function Inicio({ eu, receber, irPara, verHistorico, reabrir }: { eu: Perfil; receber: (f: File[]) => void; irPara: (a: 'dados' | 'lote' | 'kml') => void; verHistorico: (i: Inicial) => void; reabrir: (d: Doc, c: Config) => void }) {
   const [l, setL] = useState<Resumo[] | null>(null), [mais, setMais] = useState(false), [equipe, setEquipe] = useState<Alguem[] | null>(null), [m, setM] = useState<Msg>({ t: '' }), [vez, setVez] = useState(0), admin = eu.papel === 'admin';
   useEffect(() => aoMudarFila(n => { if (!n) setVez(v => v + 1); }), []);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function Inicio({ eu, receber, irPara, verHistorico, reabrir }: { eu: Per
   async function abrir(c: Resumo) { try { setM({ t: 'Abrindo…' }); const a = await abrirUltima(c.id); setM({ t: '' }); if (a) reabrir(a.doc, a.cfg); else verHistorico({ foco: c.id }); } catch (e) { setM({ t: erro(e), ruim: true }); } }
   return <div className="inicio">
     <div className="ola"><div><h2>Olá, {eu.nome.trim().split(/\s+/)[0]}</h2><p>{!l ? 'Escolha um documento para começar.' : !l.length ? 'Este é o seu espaço de trabalho. Comece pelo primeiro documento.' : falta ? 'Você tem ' + falta + (falta === 1 ? ' documento para terminar.' : ' documentos para terminar.') : 'Tudo em dia. Nenhum documento esperando revisão.'}</p></div>
-      <div className="botoes"><button onClick={() => irPara('lote')}><Icone d="lote" />Vários arquivos</button><button onClick={() => irPara('kml')}><Icone d="converter" />Converter</button></div></div>
+      <div className="botoes"><button onClick={() => irPara('dados')}><Icone d="ficha" />Ler dados do imóvel</button><button onClick={() => irPara('lote')}><Icone d="lote" />Vários arquivos</button><button onClick={() => irPara('kml')}><Icone d="converter" />Converter</button></div></div>
     <Soltar titulo="Conferir um novo documento" ajuda="Escolha ou solte aqui a certidão ou o memorial: PDF, foto, Word, planilha, KML ou DXF." aceita={DOCS} varios receber={receber} />
     <Status m={m} />
     {l && !l.length && <section className="bloco"><h3>Como funciona</h3><ol className="passos"><li><strong>Envie a certidão ou o memorial.</strong> A leitura é feita no seu aparelho.</li><li><strong>Revise a tabela e o sistema de coordenadas.</strong> O site aponta as inconsistências.</li><li><strong>Baixe os arquivos.</strong> O documento aparece aqui para você continuar ou baixar de novo.</li></ol></section>}

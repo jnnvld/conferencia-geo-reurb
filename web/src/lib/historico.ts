@@ -14,13 +14,15 @@ export type Dados = Guardado | Convertido;
 
 /** CPF escrito junto do nome de um confrontante não vai para o histórico. */
 export const semCpf = (s: string) => s.replace(/(?<!\d)\d{3}\.?\s?\d{3}\.?\s?\d{3}\s?[-–.\/]\s?\d{2}(?!\d)/g, '***').replace(/(CPF\D{0,12})\d{11}(?!\d)/gi, '$1***');
+/** O trecho literal das confrontações é parte do texto do documento: fica no aparelho. */
+function dadosSemCpf({ literal: _, ...x }: Doc['dados']): Doc['dados'] { const o = { ...x }; for (const k of ['proprietario', 'logradouro', 'bairro', 'endereco'] as const) if (o[k]) o[k] = semCpf(o[k]); if (o.confrontantes) o.confrontantes = o.confrontantes.map(c => ({ ...c, texto: semCpf(c.texto) })); return o; }
 /** Só os dados conferidos: ficam de fora o arquivo, o texto, as imagens e os trechos citados. */
 export function resumir(d: Doc, cfg: Config): Guardado {
   const L = d.leitura!, x = structuredClone({ ...L, review: { ...L.review } }) as Leitura & { crs: { evidence: { datum?: string; zone?: string } } };
   x.crs.evidence = {}; x.notes = x.notes.map(semCpf); x.crs.notes = x.crs.notes.map(semCpf);
   x.review.log = x.review.log.map(l => ({ ...l, source: FORA, ...(l.field === TEXTO ? { read: FORA, value: FORA } : { read: semCpf(l.read), value: semCpf(l.value) }) }));
   x.polygons.forEach(p => p.vertices.forEach(v => { delete v.pos; delete (v as { legPos?: unknown }).legPos; v.conf = semCpf(v.conf ?? ''); if (v.read?.conf) v.read.conf = semCpf(v.read.conf); }));
-  return { v: 1, tipo: 'conferencia', doc: { arquivo: d.arquivo, titulo: d.titulo, ring: d.ring, crs: { ...d.crs }, dados: { ...d.dados, ...(d.dados.proprietario && { proprietario: semCpf(d.dados.proprietario) }) }, duvidas: duvidasAbertas(d), leitura: x }, cfg: { ...cfg } };
+  return { v: 1, tipo: 'conferencia', doc: { arquivo: d.arquivo, titulo: d.titulo, ring: d.ring, crs: { ...d.crs }, dados: dadosSemCpf(d.dados), duvidas: duvidasAbertas(d), leitura: x }, cfg: { ...cfg } };
 }
 export function restaurar(g: Guardado): { doc: Doc; cfg: Config } { const c = structuredClone(g); return { doc: novoDoc({ ...c.doc, reaberto: true }), cfg: { ...CONFIG, ...c.cfg } }; }
 export const situacao = (d: Doc, r: Avaliacao | null) => {

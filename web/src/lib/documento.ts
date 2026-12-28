@@ -5,11 +5,12 @@ import { Cad, type OpcoesCena } from '../motor/cad.js';
 import { Conf } from '../motor/conferencia.js';
 import { montarPlanta, type DadosPlanta } from '../motor/planta.js';
 import { deslocar, divergente, duvidosa, temNumero, type Palavra } from './duvidas';
+import type { Ficha } from './imovel';
 import type { Ajuste, Avaliacao, Crs, Leitura, Poligono, Vertice } from '../motor/tipos';
 
 export interface Config { mode: string; tolD: string; tolA: string; grid: string; gridStep: string; scale: string; geo: boolean; labels: boolean; /** Azimutes dentro do desenho; na tabela eles saem sempre. */ azimutes: boolean; conf: boolean; /** Identificação do imóvel no centro do desenho. */ ident: boolean; table: boolean; quem: string; folha: string; plantaEscala: string; /** Formato do relatório que acompanha os arquivos; vazio não baixa. */ junto: string }
 export const CONFIG: Config = { mode: 'auto', tolD: '0,01', tolA: '', grid: 'cross', gridStep: '', scale: '', geo: false, labels: true, azimutes: false, conf: true, ident: true, table: true, quem: '', folha: 'A3', plantaEscala: '', junto: 'relpdf' };
-export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][] }
+export interface Doc { arquivo: string; arquivos: File[]; texto: string; /** Texto como saiu do arquivo; null se foi colado. */ extraido: string | null; /** Texto que gerou a tabela. */ lido: string; base: number; ocr: LeituraOcr | null; titulo: string; leitura: Leitura | null; ring: number; crs: Crs; dados: DadosPlanta; /** Veio do histórico, sem o texto do documento. */ reaberto?: boolean; /** Dúvidas do OCR guardadas no histórico: só o número lido. */ duvidas?: string[][]; /** Leitura do módulo Dados do imóvel; fica só no aparelho. */ ficha?: Ficha }
 export interface LeituraOcr { paginas: number; conf: number | null; palavras: Palavra[]; imagens: Blob[]; soltas: string[] }
 export type Campo = 'name' | 'e' | 'n' | 'az' | 'dist' | 'conf';
 export const ROTULO: Record<Campo, string> = { name: 'Nome', e: 'E', n: 'N', az: 'Azimute', dist: 'Distância', conf: 'Confrontante' };
@@ -172,7 +173,7 @@ export function lerDados(t: string): Achados {
 }
 /** Último dono que consta dos atos da matrícula, na ordem do texto. É sugestão: quem confere decide, porque há atos que esta leitura não entende. */
 export function lerProprietario(t: string): string {
-  const x = t.replace(/[|\s]+/g, ' ').replace(/\b(DE|DA|DO|DOS|DAS)[.,'’] (?=[A-ZÀ-Ú]{2})/g, '$1 ');
+  const x = t.replace(/\n(?=[ \t]*[A-ZÀ-Ú][^\n:;,.]{1,32}:)/g, '; ').replace(/[|\s]+/g, ' ').replace(/\b(DE|DA|DO|DOS|DAS)[.,'’] (?=[A-ZÀ-Ú]{2})/g, '$1 ');
   const FIM = '(?=\\s*(?:[,;:(]|\\.\\s|\\.$|$|\\s[-–]\\s|\\b(?:pessoa|brasileir[oa]|inscrit[oa]|portador|já|CPF|CNPJ|CNPI|RG|e sua|e seu|E SUA|E SEU|e s/m)\\b))', TRAT = '(?:(?:[Ss]r|SR|[Ss]ra|SRA|Dr|Dra)\\.? |[Ss]enhora? )?';
   const LUGAR = '(?!(?:RUA|AV|AVENIDA|TRAVESSA|PRAÇA|RODOVIA|ESTRADA|ALAMEDA|LOTE|QUADRA|MATR[IÍ]CULA|ANTERIOR|R\\.|AV\\.)\\b)', NOME = TRAT + LUGAR + "([A-ZÀ-Ú][A-Za-zÀ-ú0-9.&'’/ -]{4,110}?)" + FIM, CAIXA = TRAT + LUGAR + "([A-ZÀ-Ú][A-ZÀ-Ú0-9.&'’/-]* [A-ZÀ-Ú0-9.&'’/ -]{2,110}?)" + FIM; // CAIXA: só maiúsculas, para quando a frase não deixa claro onde começa o nome
   const varia = (p: string) => '(?:' + [p, p.toUpperCase(), p[0].toUpperCase() + p.slice(1)].join('|') + ')';
